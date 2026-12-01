@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import type { UserRepository } from '../users/userRepository.js';
+import type { AuthSessionRepository } from '../auth/sessionRepository.js';
 import { asyncHandler, HttpError } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { currentUser, requireAuth } from '../middleware/requireAuth.js';
@@ -23,9 +24,9 @@ import {
   saveScheduleSchema,
 } from '@starter/shared';
 
-export function schedulesRouter(users: UserRepository): Router {
+export function schedulesRouter(users: UserRepository, sessions: AuthSessionRepository): Router {
   const router = Router();
-  router.use(requireAuth(users));
+  router.use(requireAuth(users, sessions));
 
   async function serializeSchedule(schedule: Schedule) {
     const tasks = await tasksForSchedule(schedule.id);

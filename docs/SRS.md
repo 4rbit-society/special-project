@@ -147,10 +147,10 @@ The following are out of scope for this release:
 | FR-AUTH-01 | The system shall allow a Staff member to register with name, email, password and role (Caregiver, OT or SPED Teacher). | Must |
 | FR-AUTH-02 | The system shall validate registration input (valid email format, minimum password length of 8 characters, required fields) and reject duplicate emails. | Must |
 | FR-AUTH-03 | The system shall store passwords only as salted hashes (e.g., bcrypt). | Must |
-| FR-AUTH-04 | The system shall allow registered Staff to log in with email and password and receive a JWT. | Must |
+| FR-AUTH-04 | The system shall allow registered Staff to log in with email and password and receive an authenticated session in an HttpOnly cookie. | Must |
 | FR-AUTH-05 | The system shall protect all non-public API routes and pages so that only authenticated users can access them. | Must |
-| FR-AUTH-06 | The system shall allow the user to log out, clearing the stored token. | Must |
-| FR-AUTH-07 | The system shall handle an expired or invalid token by returning the user to the login page with a clear message. | Should |
+| FR-AUTH-06 | The system shall allow the user to log out by revoking the current server session and clearing its cookie. | Must |
+| FR-AUTH-07 | The system shall handle an expired or invalid session by returning the user to the login page with a clear message. | Should |
 | FR-AUTH-08 | The system shall offer a "Remember me" option on login. | Could |
 
 ### 4.2 Child Profile Management (CHILD)
@@ -202,7 +202,7 @@ The following are out of scope for this release:
 | FR-CHD-05 | The Child view shall show a clear positive confirmation when a task is completed (e.g., a checkmark and simple animation). | Should |
 | FR-CHD-06 | The Child view shall show a simple completion indicator (e.g., "4 of 6 done") and a friendly message when all tasks are finished. | Should |
 | FR-CHD-07 | The Child view shall contain no ads, external links or pop-ups, and shall provide navigation only between the schedule and the communication board. | Must |
-| FR-CHD-08 | Leaving the Child view shall require a deliberate Staff action (e.g., a small "Exit" control in a corner, optionally protected by a 4-digit PIN). | Should |
+| FR-CHD-08 | Leaving the Child view for the Staff workspace shall require a six-digit Staff PIN. | Should |
 
 ### 4.6 Picture-Based Communication Board (COMM)
 
@@ -236,6 +236,7 @@ The following are out of scope for this release:
 | FR-SET-03 | The system shall let Staff choose a normal or high-contrast color theme. | Should |
 | FR-SET-04 | The system shall let Staff turn sounds (timer cues and TTS on schedule events) on or off. | Should |
 | FR-SET-05 | Settings shall persist between sessions (browser storage or the database). | Should |
+| FR-SET-06 | Staff shall be able to set or change a six-digit Staff PIN after confirming their account password. The PIN shall be stored as a salted hash. | Should |
 
 ## 5. Use Cases
 
@@ -306,13 +307,16 @@ The following are out of scope for this release:
 
 ### 6.2 Software and API Interface
 
-The frontend communicates with the backend through a JSON REST API under `/api`. The endpoints below are the proposed set; final names may be adjusted by the team. All routes except register and login require a valid token.
+The frontend communicates with the backend through a JSON REST API under `/api`. The endpoints below are the proposed set; final names may be adjusted by the team. All routes except register and login require a valid, unexpired, non-revoked session cookie.
 
 | Area | Method and path | Purpose |
 | --- | --- | --- |
 | Auth | `POST /api/auth/register` | Create account |
-| Auth | `POST /api/auth/login` | Log in, return JWT |
+| Auth | `POST /api/auth/login` | Log in and set an HttpOnly session cookie |
+| Auth | `POST /api/auth/logout` | Revoke the current session and clear its cookie |
 | Auth | `GET, PATCH /api/auth/me` | Read current user; update own name |
+| Auth | `GET, PUT /api/auth/me/pin` | Check PIN setup; set or change the Staff PIN |
+| Auth | `POST /api/auth/me/verify-pin` | Verify the Staff PIN before leaving Child view |
 | Children | `GET /api/children` | List own children |
 | Children | `POST /api/children` | Create child |
 | Children | `GET, PUT, DELETE /api/children/:id` | Read, update, delete child |
@@ -388,7 +392,7 @@ The API shall use standard HTTP status codes (200, 201, 400, 401, 403, 404, 409,
 
 ### 8.4 Security and Privacy
 
-- **NFR-SEC-01:** Passwords shall be hashed (bcrypt or equivalent); JWTs shall be signed with a secret kept in environment variables and shall expire (e.g., 8 hours).
+- **NFR-SEC-01:** Passwords and Staff PINs shall be salted hashes (bcrypt or equivalent); session tokens shall be signed with a secret kept in environment variables, stored in HttpOnly cookies, expire, and be revocable on logout.
 - **NFR-SEC-02:** All database access shall use parameterized queries to prevent SQL injection.
 - **NFR-SEC-03:** User input shall be validated on the server and escaped on display to prevent XSS.
 - **NFR-SEC-04:** CORS shall allow only the configured frontend origin.

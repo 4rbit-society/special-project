@@ -109,11 +109,11 @@ Status definitions:
 | FR-AUTH-01 | Verified | Registration API + browser registration flow. |
 | FR-AUTH-02 | Verified | Zod validation, duplicate-email 409, Unicode 72-byte boundary tests. |
 | FR-AUTH-03 | Verified | bcrypt cost 12; password hashes never returned. |
-| FR-AUTH-04 | Verified | Login issues an 8-hour HS256 JWT; browser stores and reuses it. |
+| FR-AUTH-04 | Verified | Login sets an HS256 JWT in an HttpOnly cookie with a server-side session record. |
 | FR-AUTH-05 | Verified | All feature routers require a valid token; unauthenticated API returns 401 and browser routes return to login. |
-| FR-AUTH-06 | Verified | Logout clears the token and returns to login. |
-| FR-AUTH-07 | Verified | Expired/forged token clears cached data and shows the session-expired message. |
-| FR-AUTH-08 | Verified | Remember me uses local storage; tab-only sessions remain independent (`Could`). |
+| FR-AUTH-06 | Verified | Logout revokes the current server session, clears the cookie and returns to login. |
+| FR-AUTH-07 | Verified | Expired, revoked or invalid session clears cached data and shows the session-expired message. |
+| FR-AUTH-08 | Verified | Remember me selects a seven-day cookie; regular sessions use a browser-session cookie with a one-hour token lifetime (`Could`). |
 
 ### 3.2 Child profile management (FR-CHILD)
 

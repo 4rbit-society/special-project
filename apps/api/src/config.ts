@@ -1,4 +1,5 @@
-export const JWT_EXPIRES_IN = '8h';
+export const JWT_EXPIRES_IN = '1h';
+export const REMEMBERED_SESSION_EXPIRES_IN = '7d';
 
 /** JWT signing secret from the environment (NFR-SEC-01). Never hard-coded. */
 export function getJwtSecret(): string {

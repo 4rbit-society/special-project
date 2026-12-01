@@ -5,7 +5,7 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); this.name = 'ApiError'; }
 }
 export class ApiClient {
-  constructor(private readonly token: string | null, private readonly unauthorized: () => void = () => {}, private readonly base = '') {}
+  constructor(private readonly authenticated: boolean, private readonly unauthorized: () => void = () => {}, private readonly base = '') {}
 
   async request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
     const controller = new AbortController();
@@ -16,11 +16,12 @@ export class ApiClient {
     try {
       const response = await fetch(`${this.base.replace(/\/$/, '')}/api${path}`, {
         method, signal: controller.signal,
-        headers: { ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        credentials: 'include',
+        headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const text = await response.text();
-      if (response.status === 401 && this.token) this.unauthorized();
+      if (response.status === 401 && this.authenticated && path !== '/auth/logout') this.unauthorized();
       let result: unknown;
       try { result = text ? JSON.parse(text) : undefined; } catch { throw new ApiError(response.status, 'The server returned an unreadable response. Please retry.'); }
       if (!response.ok) {
@@ -39,9 +40,13 @@ export class ApiClient {
   }
   health = () => this.request<HealthResponse>('/health');
   register = (input: { name: string; email: string; password: string; role: PublicUser['role'] }) => this.request<PublicUser>('/auth/register', 'POST', input);
-  login = (email: string, password: string) => this.request<{ token: string; user: PublicUser }>('/auth/login', 'POST', { email, password });
+  login = (email: string, password: string, remember: boolean) => this.request<{ user: PublicUser }>('/auth/login', 'POST', { email, password, remember });
+  logout = () => this.request<void>('/auth/logout', 'POST');
   me = (signal?: AbortSignal) => this.request<PublicUser>('/auth/me', 'GET', undefined, signal);
   updateProfile = (name: string) => this.request<PublicUser>('/auth/me', 'PATCH', { name });
+  staffPin = () => this.request<{ configured: boolean }>('/auth/me/pin');
+  setStaffPin = (currentPassword: string, pin: string) => this.request<{ configured: boolean }>('/auth/me/pin', 'PUT', { currentPassword, pin });
+  verifyStaffPin = (pin: string) => this.request<{ verified: boolean }>('/auth/me/verify-pin', 'POST', { pin });
   children = () => this.request<Child[]>('/children');
   child = (id: number) => this.request<Child>(`/children/${id}`);
   createChild = (input: ChildProfileInput) => this.request<Child>('/children', 'POST', input);

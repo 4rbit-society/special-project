@@ -21,12 +21,12 @@ async function seedFamily(): Promise<void> {
 }
 
 describe('1.2 schema script', () => {
-  it('creates all seven SRS tables', async () => {
+  it('creates all required tables, including auth sessions', async () => {
     const [rows] = await getDatabasePool().query<RowDataPacket[]>(
       'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()',
     );
     const names = rows.map((r) => String(r.name).toLowerCase()).sort();
-    expect(names).toEqual(['activities', 'children', 'picture_cards', 'schedules', 'settings', 'tasks', 'users']);
+    expect(names).toEqual(['activities', 'auth_sessions', 'children', 'picture_cards', 'schedules', 'settings', 'tasks', 'users']);
   });
 
   it('enforces unique users.email', async () => {

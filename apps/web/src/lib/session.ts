@@ -1,19 +1,39 @@
-export const tokenKey = 'araw-session-token-v1';
+const sessionKey = 'araw-session-active-v1';
+const legacyTokenKey = 'araw-session-token-v1';
+
 function storage(kind: 'sessionStorage' | 'localStorage'): Storage | undefined {
   try { return globalThis[kind]; } catch { return undefined; }
 }
-function read(kind: 'sessionStorage' | 'localStorage') {
-  try { return storage(kind)?.getItem(tokenKey) ?? null; } catch { return null; }
+
+function read(kind: 'sessionStorage' | 'localStorage', key: string) {
+  try { return storage(kind)?.getItem(key) ?? null; } catch { return null; }
 }
-export const readToken = () => read('sessionStorage') ?? read('localStorage');
-export const hasTabSession = (token: string) => read('sessionStorage') === token;
-export function clearToken(expected: string | null) {
-  // Another tab may have signed in since this request started. Never erase its token.
+
+export function clearLegacyToken(): void {
   for (const kind of ['sessionStorage', 'localStorage'] as const) {
-    try { const store = storage(kind); if (store?.getItem(tokenKey) === expected) store.removeItem(tokenKey); } catch { /* Memory logout still succeeds. */ }
+    try { storage(kind)?.removeItem(legacyTokenKey); } catch { /* The server will reject old bearer tokens. */ }
   }
 }
-export function writeToken(token: string, remember: boolean, previous: string | null): boolean {
-  clearToken(previous);
-  try { const store = storage(remember ? 'localStorage' : 'sessionStorage'); if (!store) return false; store.setItem(tokenKey, token); return true; } catch { return false; }
+
+export const readSession = () => {
+  clearLegacyToken();
+  return read('sessionStorage', sessionKey) === '1' || read('localStorage', sessionKey) === '1';
+};
+
+export function clearSession(): void {
+  for (const kind of ['sessionStorage', 'localStorage'] as const) {
+    try { storage(kind)?.removeItem(sessionKey); } catch { /* The HttpOnly cookie is revoked by the API. */ }
+  }
 }
+
+export function writeSession(remember: boolean): boolean {
+  clearSession();
+  try {
+    const store = storage(remember ? 'localStorage' : 'sessionStorage');
+    if (!store) return false;
+    store.setItem(sessionKey, '1');
+    return true;
+  } catch { return false; }
+}
+
+export { sessionKey };

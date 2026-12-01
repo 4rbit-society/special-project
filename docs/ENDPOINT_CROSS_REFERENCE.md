@@ -1,8 +1,8 @@
 # Endpoint cross-reference: connected frontend and backend
 
-**Updated:** November 17, 2026 (Asia/Singapore). Covers the frontend integration working tree based on `cbf744f`.
+**Updated:** December 1, 2026 (Asia/Manila). Covers the current frontend and backend auth flows.
 
-All **28 mounted method/path combinations** have authenticated-client methods and browser call sites: the existing 27 plus per-activity completion analytics. The live desktop browser test records network requests and asserts coverage of all 28. This replaces the earlier pre-integration inventory.
+The inventory covers 32 mounted method/path combinations, including the revocable cookie session and Staff PIN endpoints. The browser workflow sets a PIN and uses it to leave Child view.
 
 ## Endpoint coverage
 
@@ -11,8 +11,12 @@ All **28 mounted method/path combinations** have authenticated-client methods an
 | GET | `/api/health` | Workspace startup and connection errors | [health.ts](../apps/api/src/routes/health.ts#L7) |
 | POST | `/api/auth/register` | Register, login, session restore and Settings profile | [auth.ts](../apps/api/src/routes/auth.ts#L19) |
 | POST | `/api/auth/login` | Register, login, session restore and Settings profile | [auth.ts](../apps/api/src/routes/auth.ts#L32) |
-| GET | `/api/auth/me` | Register, login, session restore and Settings profile | [auth.ts](../apps/api/src/routes/auth.ts#L46) |
-| PATCH | `/api/auth/me` | Register, login, session restore and Settings profile | [auth.ts](../apps/api/src/routes/auth.ts#L51) |
+| POST | `/api/auth/logout` | Revoke current server session | [auth.ts](../apps/api/src/routes/auth.ts#L56) |
+| GET | `/api/auth/me` | Register, login, session restore and Settings profile | [auth.ts](../apps/api/src/routes/auth.ts#L70) |
+| PATCH | `/api/auth/me` | Register, login, session restore and Settings profile | [auth.ts](../apps/api/src/routes/auth.ts#L75) |
+| GET | `/api/auth/me/pin` | Load whether a Staff PIN is configured | [auth.ts](../apps/api/src/routes/auth.ts#L82) |
+| PUT | `/api/auth/me/pin` | Set or change Staff PIN after password confirmation | [auth.ts](../apps/api/src/routes/auth.ts#L86) |
+| POST | `/api/auth/me/verify-pin` | Verify Staff PIN before leaving Child view | [auth.ts](../apps/api/src/routes/auth.ts#L98) |
 | GET | `/api/children` | Dashboard/profile CRUD and opening Child view | [children.ts](../apps/api/src/routes/children.ts#L19) |
 | POST | `/api/children` | Dashboard/profile CRUD and opening Child view | [children.ts](../apps/api/src/routes/children.ts#L26) |
 | GET | `/api/children/:id` | Dashboard/profile CRUD and opening Child view | [children.ts](../apps/api/src/routes/children.ts#L35) |
@@ -39,10 +43,10 @@ All **28 mounted method/path combinations** have authenticated-client methods an
 
 ## Client and state boundaries
 
-- [client.ts](../apps/web/src/lib/client.ts) supplies typed requests, Bearer authentication, backend error messages, cancellation/timeout handling and 401 callbacks. Register/login failures do not expire a different authenticated session.
+- [client.ts](../apps/web/src/lib/client.ts) supplies typed requests, HttpOnly-cookie credentials, backend error messages, cancellation/timeout handling and 401 callbacks. Register/login failures do not expire a different authenticated session.
 - [adapters.ts](../apps/web/src/lib/adapters.ts) maps snake_case API fields and numeric IDs into UI models. It preserves completion timestamps and excludes client-supplied status/completion from editor saves.
 - [App.tsx](../apps/web/src/App.tsx) restores a session with GET /auth/me before rendering the workspace. Data is fetched per authenticated user and cleared on logout/expiry/account changes. Session generations discard late results from previous sessions.
-- Browser data is server-backed in memory; old demo local-storage datasets are not read or migrated. Only the JWT is retained in session storage, or local storage when Remember me is selected. Tokens expire according to the backend policy.
+- Browser data is server-backed; old demo local-storage datasets are not read or migrated. Session storage or local storage holds only a non-secret marker. The signed JWT is held in an HttpOnly cookie and checked against the server-side revocation record.
 - Dashboard and Progress use backend summaries. Recent completion times are displayed from server timestamps. The browser passes its local calendar date to backend progress; completion instants remain UTC in storage and use browser-local display.
 - Child cards come from GET /cards. Hidden custom cards are filtered from the board; administrators load includeHidden=true and can show/hide/delete only their own custom cards.
 

@@ -9,6 +9,7 @@ export interface PublicUser {
 
 export interface UserWithHash extends PublicUser {
   passwordHash: string;
+  staffPinHash: string | null;
 }
 
 export interface NewUser {
@@ -19,9 +20,8 @@ export interface NewUser {
 }
 
 /**
- * Data-access boundary for users (§7.3). Only `findByEmailWithHash` exposes the
- * hash, and only for credential checks. A MySQL implementation (parameterized
- * queries, NFR-SEC-02) will replace the in-memory one without touching callers.
+ * Data-access boundary for users (§7.3). Password and PIN hashes remain inside
+ * authentication code and are never included in public user responses.
  */
 export interface UserRepository {
   /** Returns null if the email is already registered. */
@@ -29,6 +29,8 @@ export interface UserRepository {
   findByEmailWithHash(email: string): Promise<UserWithHash | null>;
   findById(id: number): Promise<PublicUser | null>;
   updateName(id: number, name: string): Promise<PublicUser | null>;
+  getStaffPinHash(id: number): Promise<string | null>;
+  setStaffPinHash(id: number, hash: string): Promise<void>;
 }
 
 export class InMemoryUserRepository implements UserRepository {
@@ -37,7 +39,7 @@ export class InMemoryUserRepository implements UserRepository {
 
   async insert(user: NewUser): Promise<PublicUser | null> {
     if (this.users.some((u) => u.email === user.email)) return null;
-    const row: UserWithHash = { id: this.nextId++, ...user };
+    const row: UserWithHash = { id: this.nextId++, ...user, staffPinHash: null };
     this.users.push(row);
     return toPublic(row);
   }
@@ -56,6 +58,15 @@ export class InMemoryUserRepository implements UserRepository {
     if (!user) return null;
     user.name = name;
     return toPublic(user);
+  }
+
+  async getStaffPinHash(id: number): Promise<string | null> {
+    return this.users.find((user) => user.id === id)?.staffPinHash ?? null;
+  }
+
+  async setStaffPinHash(id: number, hash: string): Promise<void> {
+    const user = this.users.find((row) => row.id === id);
+    if (user) user.staffPinHash = hash;
   }
 }
 

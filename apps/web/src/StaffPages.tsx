@@ -157,8 +157,21 @@ function Settings({ data, actions }: Props) {
   const [draft, setDraft] = useState<Preferences>(data.preferences);
   const [name, setName] = useState(data.user?.name ?? '');
   const [saved, setSaved] = useState(false);
+  const [pinPassword, setPinPassword] = useState('');
+  const [pinValue, setPinValue] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinSaved, setPinSaved] = useState(false);
   useEffect(() => setDraft(data.preferences), [data.preferences]);
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setSaved(false); if (await actions.updatePreferences(draft, name.trim())) setSaved(true); }
+  async function submitPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setPinError(''); setPinSaved(false);
+    if (!/^\d{6}$/.test(pinValue)) { setPinError('Enter a six-digit PIN.'); return; }
+    if (pinValue !== pinConfirm) { setPinError('The PIN entries do not match.'); return; }
+    if (await actions.setStaffPin(pinPassword, pinValue)) {
+      setPinSaved(true); setPinPassword(''); setPinValue(''); setPinConfirm('');
+    }
+  }
   return <div className="staff-page staff-settings-page"><h1>Settings</h1><p className="staff-lead staff-settings-lead">Choose comfortable text and contrast. Settings apply across sessions.</p><form className="staff-panel staff-settings-form" onSubmit={submit}>
     <label className="staff-field">Name<input value={name} onChange={(event) => { setName(event.target.value); setSaved(false); }} maxLength={80} required /></label>
     <label className="staff-field">Email<input value={data.user?.email ?? ''} readOnly /><small>Email is read-only in this MVP.</small></label>
@@ -168,7 +181,19 @@ function Settings({ data, actions }: Props) {
     <fieldset className="staff-choice-group"><legend>Speech speed</legend><div className="staff-choice-row">{(['slow', 'normal', 'fast'] as const).map((speed) => <label className={draft.voiceSpeed === speed ? 'selected' : ''} key={speed}><input type="radio" name="voice-speed" checked={draft.voiceSpeed === speed} onChange={() => { setDraft({ ...draft, voiceSpeed: speed }); setSaved(false); }} />{speed === 'slow' ? 'Slow' : speed === 'normal' ? 'Normal' : 'Fast'}</label>)}</div><small>Used when a picture card or phrase is spoken.</small></fieldset>
     <fieldset className="staff-choice-group staff-sound-group"><legend>Schedule sounds</legend><label className={draft.soundOn ? 'selected' : ''}><input type="checkbox" checked={draft.soundOn} onChange={(event) => { setDraft({ ...draft, soundOn: event.target.checked }); setSaved(false); }} />{draft.soundOn ? 'On' : 'Off'}</label><small>Picture cards still speak when intentionally tapped. Timer cues follow this setting.</small></fieldset>
     <div className="staff-form-actions"><button className="staff-button primary" type="submit">{saved ? 'Settings saved' : 'Save settings'}</button><button className="staff-button secondary staff-settings-cancel" type="button" onClick={() => { setDraft(data.preferences); actions.navigate('dashboard'); }}>Cancel</button></div>
-  </form></div>;
+  </form>
+  <section className="staff-panel staff-pin-panel" aria-labelledby="staff-pin-heading">
+    <h2 id="staff-pin-heading">Staff PIN</h2>
+    <p>{data.staffPinConfigured ? 'A PIN is set. Staff must enter it to leave Child view.' : 'Set a PIN before opening Child view. Staff must enter it to return to the workspace.'}</p>
+    <form className="staff-pin-form" onSubmit={submitPin}>
+      <label className="staff-field">Account password<input type="password" autoComplete="current-password" value={pinPassword} onChange={(event) => setPinPassword(event.target.value)} required /></label>
+      <label className="staff-field">{data.staffPinConfigured ? 'New six-digit PIN' : 'Six-digit PIN'}<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={pinValue} onChange={(event) => { setPinValue(event.target.value.replace(/\D/g, '').slice(0, 6)); setPinSaved(false); }} required /><small>Use six digits. Your account password is required to set or change it.</small></label>
+      <label className="staff-field">Confirm PIN<input type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="new-password" value={pinConfirm} onChange={(event) => { setPinConfirm(event.target.value.replace(/\D/g, '').slice(0, 6)); setPinSaved(false); }} required /></label>
+      {pinError && <p className="auth-error" role="alert">{pinError}</p>}
+      {pinSaved && <p role="status">Staff PIN saved.</p>}
+      <button className="staff-button primary" type="submit">{data.staffPinConfigured ? 'Change staff PIN' : 'Set staff PIN'}</button>
+    </form>
+  </section></div>;
 }
 
 function Cards({ data, selectedChildId, actions }: Props) {

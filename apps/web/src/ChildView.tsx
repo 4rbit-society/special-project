@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { DailySchedule, ScheduleTask, SharedPageProps } from './model';
 import { countdownLabel, countdownPercent, speechRateFor } from './lib/timer';
 import './child.css';
@@ -112,6 +112,9 @@ export function ChildView({ data, selectedChildId, today, actions, preview }: Sh
   const [voiceStatus, setVoiceStatus] = useState('');
   const [completedName, setCompletedName] = useState('');
   const [confirmExit, setConfirmExit] = useState(false);
+  const [staffPin, setStaffPin] = useState('');
+  const [staffPinError, setStaffPinError] = useState('');
+  const [checkingStaffPin, setCheckingStaffPin] = useState(false);
   const [timer, setTimer] = useState<{ taskId: string; remaining: number; total: number; running: boolean; ended: boolean } | null>(null);
   const timerCuePlayed = useRef(false);
   const speechRate = speechRateFor(data.preferences.voiceSpeed);
@@ -171,6 +174,18 @@ export function ChildView({ data, selectedChildId, today, actions, preview }: Sh
     }
   }
 
+  async function returnToStaff(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (checkingStaffPin || !/^\d{6}$/.test(staffPin)) return;
+    setCheckingStaffPin(true); setStaffPinError('');
+    try {
+      await actions.verifyStaffPin(staffPin);
+      actions.navigate('dashboard');
+    } catch (error) {
+      setStaffPinError(error instanceof Error ? error.message : 'The PIN could not be checked. Try again.');
+    } finally { setCheckingStaffPin(false); }
+  }
+
   async function completeCurrentTask() {
     if (!currentTask || preview) return;
     if (await actions.markTask(selectedChildId, currentTask.id, true, today)) setCompletedName(currentTask.name);
@@ -195,10 +210,22 @@ export function ChildView({ data, selectedChildId, today, actions, preview }: Sh
     return (
       <main className={`child-view child-exit-view ${data.preferences.contrast === 'high' ? 'child-view--high-contrast' : ''} child-view--text-${data.preferences.fontSize}`}>
         <div className="child-exit-panel">
-          <h1>Return to staff workspace?</h1>
-          <p>An adult can continue here. Your completed activities are saved.</p>
-          <button className="child-button child-button--primary" onClick={() => setConfirmExit(false)}>Stay in Child view</button>
-          <button className="child-button child-button--secondary" onClick={() => actions.navigate(preview ? 'schedules' : 'dashboard')}>Return to staff workspace</button>
+          {preview ? <>
+            <h1>Return to staff workspace?</h1>
+            <p>Preview only. Changes are not saved.</p>
+            <button className="child-button child-button--primary" onClick={() => setConfirmExit(false)}>Stay in preview</button>
+            <button className="child-button child-button--secondary" onClick={() => actions.navigate('schedules')}>Return to staff workspace</button>
+          </> : <>
+            <h1>Staff check</h1>
+            <p>Ask an adult to enter the six-digit staff PIN to return to the workspace.</p>
+            <form className="child-pin-form" onSubmit={(event) => { void returnToStaff(event); }}>
+              <label htmlFor="staff-pin-entry">Staff PIN</label>
+              <input id="staff-pin-entry" type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="off" value={staffPin} onChange={(event) => { setStaffPin(event.target.value.replace(/\D/g, '').slice(0, 6)); setStaffPinError(''); }} required />
+              {staffPinError && <p className="child-pin-error" role="alert">{staffPinError}</p>}
+              <button className="child-button child-button--primary" type="submit" disabled={checkingStaffPin || staffPin.length !== 6}>{checkingStaffPin ? 'Checking…' : 'Continue'}</button>
+            </form>
+            <button className="child-button child-button--secondary" onClick={() => { setConfirmExit(false); setStaffPin(''); setStaffPinError(''); }}>Stay in Child view</button>
+          </>}
         </div>
       </main>
     );

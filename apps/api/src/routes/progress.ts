@@ -1,14 +1,15 @@
 import { Router } from 'express';
 import type { UserRepository } from '../users/userRepository.js';
+import type { AuthSessionRepository } from '../auth/sessionRepository.js';
 import { asyncHandler, HttpError } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { currentUser, requireAuth } from '../middleware/requireAuth.js';
 import * as data from '../db/feature-data.js';
 import { activityProgressQuerySchema, idParamSchema, progressQuerySchema } from '@starter/shared';
 
-export function progressRouter(users: UserRepository): Router {
+export function progressRouter(users: UserRepository, sessions: AuthSessionRepository): Router {
   const router = Router();
-  router.use(requireAuth(users));
+  router.use(requireAuth(users, sessions));
 
   function dateString(date: Date): string {
     return date.toISOString().slice(0, 10);

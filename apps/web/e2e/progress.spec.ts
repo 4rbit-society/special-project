@@ -3,11 +3,12 @@ import { expect, test, type Page } from '@playwright/test';
 async function openProgress(page: Page, empty = false) {
   const children = empty ? [] : [{ id: 1, user_id: 1, name: 'River', age: 6, delay_domain: 'speech', avatar: '🦊', notes: '', created_at: '' }, { id: 2, user_id: 1, name: 'Alexandria with a longer name', age: 8, delay_domain: 'motor', avatar: '🐼', notes: '', created_at: '' }];
   const done = [2, 0, 3, 1, 0, 2, 3], totals = [4, 0, 3, 4, 2, 2, 5];
-  await page.addInitScript(() => sessionStorage.setItem('araw-session-token-v1', 'ui-preview-token'));
+  await page.addInitScript(() => sessionStorage.setItem('araw-session-active-v1', '1'));
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     let body: unknown; let status = 200;
     if (url.pathname === '/api/auth/me') body = { id: 1, name: 'Caregiver', email: 'preview@example.invalid', role: 'caregiver' };
+    else if (url.pathname === '/api/auth/me/pin') body = { configured: true };
     else if (url.pathname === '/api/children') body = children;
     else if (url.pathname === '/api/activities') body = [];
     else if (url.pathname === '/api/settings') body = { font_size: 'medium', contrast: 'normal', sound_on: true, voice_speed: 'normal' };

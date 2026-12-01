@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { UserRepository } from '../users/userRepository.js';
+import type { AuthSessionRepository } from '../auth/sessionRepository.js';
 import { asyncHandler, HttpError } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { currentUser, requireAuth } from '../middleware/requireAuth.js';
@@ -13,9 +14,9 @@ import {
   updateCardVisibilitySchema,
 } from '@starter/shared';
 
-export function cardsRouter(users: UserRepository, group5: Group5Repository): Router {
+export function cardsRouter(users: UserRepository, group5: Group5Repository, sessions: AuthSessionRepository): Router {
   const router = Router();
-  router.use(requireAuth(users));
+  router.use(requireAuth(users, sessions));
 
   router.get(
     '/',

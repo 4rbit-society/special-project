@@ -10,14 +10,14 @@ import { activityFromApi, childFromApi, childToApi, draftToApi, emptyData, merge
 import type { AppActions, AppData, DailySchedule, Page, StaffPage } from './model';
 
 import { localDate } from './lib/date';
-import { tokenKey, readToken, clearToken, writeToken, hasTabSession } from './lib/session';
+import { sessionKey, readSession, clearSession, writeSession } from './lib/session';
 const base = import.meta.env.VITE_API_BASE_URL ?? '';
 function pageFromHash(): Page {
   const requested = location.hash.slice(1);
   return ['dashboard', 'profiles', 'schedules', 'tasks', 'progress', 'settings', 'cards', 'child', 'login', 'register'].includes(requested) ? requested as Page : 'dashboard';
 }
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved. Please retry.';
-function AuthScreen({ page, onPage, onLogin }: { page: 'login' | 'register'; onPage: (page: Page) => void; onLogin: (token: string, remember: boolean) => void }) {
+function AuthScreen({ page, onPage, onLogin }: { page: 'login' | 'register'; onPage: (page: Page) => void; onLogin: (remember: boolean) => void }) {
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<PublicUser['role']>('caregiver'); const [remember, setRemember] = useState(false);
@@ -25,10 +25,10 @@ function AuthScreen({ page, onPage, onLogin }: { page: 'login' | 'register'; onP
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy) return; setBusy(true); setError('');
     try {
-      const api = new ApiClient(null, undefined, base);
+      const api = new ApiClient(false, undefined, base);
       if (new TextEncoder().encode(password).length > 72) throw new Error('Password must be at most 72 UTF-8 bytes.');
       if (register) { await api.register({ name, email, password, role }); setRegistered(true); }
-      const result = await api.login(email, password); onLogin(result.token, remember);
+      await api.login(email, password, remember); onLogin(remember);
     } catch (error) { setError(messageOf(error)); } finally { setBusy(false); }
   }
   return <main className="auth-page"><div className="auth-layout">
@@ -55,45 +55,62 @@ function AuthScreen({ page, onPage, onLogin }: { page: 'login' | 'register'; onP
 }
 
 export function App() {
-  const [token, setToken] = useState(readToken); const tokenRef = useRef(token); tokenRef.current = token;
+  const [sessionActive, setSessionActive] = useState(readSession); const sessionRef = useRef(sessionActive); sessionRef.current = sessionActive;
   const epoch = useRef(0); const busyRef = useRef(false); const cardRevisions = useRef(new Map<number, number>());
   const [data, setData] = useState<AppData>(emptyData); const dataRef = useRef(data); dataRef.current = data;
   const [page, setPage] = useState<Page>(pageFromHash); const [selectedChildId, setSelectedChildId] = useState(0);
   const pageRef = useRef(page); pageRef.current = page;
+  const childModeLock = useRef(page === 'child');
   const leaveGuard = useRef<() => boolean>(() => true);
   const setNavigationGuard = useCallback((guard: () => boolean) => { leaveGuard.current = guard; return () => { if (leaveGuard.current === guard) leaveGuard.current = () => true; }; }, []);
-  const [menuOpen, setMenuOpen] = useState(false); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(!!token);
+  const [menuOpen, setMenuOpen] = useState(false); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(sessionActive);
   const [message, setMessage] = useState(''); const [loadError, setLoadError] = useState(''); const [retry, setRetry] = useState(0);
   const [today, setToday] = useState(() => localDate());
-  function navigate(next: Page, confirmed = false) { if (next !== pageRef.current && !confirmed && !leaveGuard.current()) return; pageRef.current = next; setPage(next); setMenuOpen(false); location.hash = next; }
-  const logout = useCallback((reason = '') => {
-    if (!reason && !leaveGuard.current()) return;
-    const previous = tokenRef.current; epoch.current++; tokenRef.current = null; busyRef.current = false; clearToken(previous); setToken(null); setData(emptyData()); setSelectedChildId(0); setBusy(false); setLoading(false); setMessage(reason); pageRef.current = 'login'; setPage('login'); location.hash = 'login';
+  function navigate(next: Page, confirmed = false) {
+    if (pageRef.current === 'child' && next !== 'child' && childModeLock.current) { history.replaceState(null, '', '#child'); return; }
+    if (next !== pageRef.current && !confirmed && !leaveGuard.current()) return;
+    if (next === 'child' && pageRef.current !== 'child') childModeLock.current = true;
+    pageRef.current = next; setPage(next); setMenuOpen(false); location.hash = next;
+  }
+  const logout = useCallback((reason = '', confirmed = false) => {
+    if (!reason && !confirmed && !leaveGuard.current()) return;
+    epoch.current++; sessionRef.current = false; childModeLock.current = false; busyRef.current = false; clearSession(); setSessionActive(false); setData(emptyData()); setSelectedChildId(0); setBusy(false); setLoading(false); setMessage(reason); pageRef.current = 'login'; setPage('login'); location.hash = 'login';
   }, []);
-  const api = useMemo(() => new ApiClient(token, () => { if (tokenRef.current === token) logout('Your session expired. Please log in again.'); }, base), [token, logout]);
+  const api = useMemo(() => new ApiClient(sessionActive, () => { if (sessionRef.current) logout('Your session expired. Please log in again.'); }, base), [sessionActive, logout]);
+  const signOut = useCallback(async () => {
+    if (!leaveGuard.current()) return;
+    try { await api.logout(); logout('', true); }
+    catch (error) { setMessage(`Could not securely end this session. Please retry. ${messageOf(error)}`); }
+  }, [api, logout]);
   useEffect(() => {
-    const hash = () => { const next = pageFromHash(); if (next !== pageRef.current && !leaveGuard.current()) { history.replaceState(null, '', '#' + pageRef.current); return; } pageRef.current = next; setPage(next); setMenuOpen(false); };
-    const storage = (event: StorageEvent) => { const current = tokenRef.current; if (current && !hasTabSession(current) && (event.key === tokenKey || event.key === null) && readToken() !== current) logout('Your session changed in another tab. Please log in again.'); };
+    const hash = () => {
+      const next = pageFromHash();
+      if (pageRef.current === 'child' && next !== 'child' && childModeLock.current) { history.replaceState(null, '', '#child'); return; }
+      if (next === 'child' && pageRef.current !== 'child') childModeLock.current = true;
+      if (next !== pageRef.current && !leaveGuard.current()) { history.replaceState(null, '', '#' + pageRef.current); return; }
+      pageRef.current = next; setPage(next); setMenuOpen(false);
+    };
+    const storage = (event: StorageEvent) => { if (sessionRef.current && event.key === sessionKey && event.newValue === null) logout('Your session ended in another tab. Please log in again.'); };
     window.addEventListener('hashchange', hash); window.addEventListener('storage', storage);
     const timer = setInterval(() => { if (!busyRef.current && pageRef.current !== 'schedules') setToday(localDate()); }, 60_000);
     return () => { clearInterval(timer); window.removeEventListener('hashchange', hash); window.removeEventListener('storage', storage); };
   }, [logout]);
   useEffect(() => {
-    if (!token) return;
+    if (!sessionActive) return;
     const generation = ++epoch.current; let cancelled = false; busyRef.current = false; setBusy(false); setLoading(true); setLoadError('');
     void (async () => {
       try {
-        const [user, children, activities, settings] = await Promise.all([api.me(), api.children(), api.activities(), api.settings(), api.health()]);
+        const [user, children, activities, settings, pin] = await Promise.all([api.me(), api.children(), api.activities(), api.settings(), api.staffPin(), api.health()]);
         const mappedActivities = activities.map(activityFromApi);
         const records = await Promise.all(children.map(async (child) => ({ child, schedule: await api.schedule(child.id, today), progress: await api.progress(child.id) })));
         if (cancelled || generation !== epoch.current) return;
-        setData({ user, children: children.map(childFromApi), activities: mappedActivities, preferences: preferencesFromApi(settings), schedules: records.flatMap((item) => item.schedule ? [scheduleFromApi(item.schedule, mappedActivities)] : []), cards: {}, progress: Object.fromEntries(records.map((item) => [item.child.id, item.progress])) });
+        setData({ user, staffPinConfigured: pin.configured, children: children.map(childFromApi), activities: mappedActivities, preferences: preferencesFromApi(settings), schedules: records.flatMap((item) => item.schedule ? [scheduleFromApi(item.schedule, mappedActivities)] : []), cards: {}, progress: Object.fromEntries(records.map((item) => [item.child.id, item.progress])) });
         setSelectedChildId((id) => children.some((child) => child.id === id) ? id : children[0]?.id ?? 0);
       } catch (error) { if (!cancelled && generation === epoch.current) setLoadError(messageOf(error)); }
       finally { if (!cancelled && generation === epoch.current) setLoading(false); }
     })();
     return () => { cancelled = true; };
-  }, [token, api, retry, today]);
+  }, [sessionActive, api, retry, today]);
   const loadSchedule = useCallback(async (childId: number, date: string) => {
     const generation = epoch.current;
     try {
@@ -104,11 +121,18 @@ export function App() {
     } catch (error) { if (generation === epoch.current) setMessage(messageOf(error)); return undefined; }
   }, [api]);
   useEffect(() => {
-    if (!token || !selectedChildId || loading || loadError) return;
+    if (!sessionActive || !selectedChildId || loading || loadError) return;
     const generation = epoch.current; const revision = cardRevisions.current.get(selectedChildId) ?? 0; let cancelled = false;
     void api.cards(selectedChildId).then((groups) => { if (!cancelled && generation === epoch.current && revision === (cardRevisions.current.get(selectedChildId) ?? 0)) setData((current) => ({ ...current, cards: { ...current.cards, [selectedChildId]: Object.values(groups).flat() } })); }).catch((error) => { if (!cancelled && generation === epoch.current) setMessage(messageOf(error)); });
     return () => { cancelled = true; };
-  }, [api, token, selectedChildId, loading, loadError]);
+  }, [api, sessionActive, selectedChildId, loading, loadError]);
+  useEffect(() => {
+    if (sessionActive && !loading && data.user && page === 'child' && !data.staffPinConfigured) {
+      setMessage('Set a six-digit staff PIN in Settings before opening Child view.');
+      childModeLock.current = false;
+      navigate('settings', true);
+    }
+  }, [sessionActive, loading, data.user, data.staffPinConfigured, page]);
   async function perform(work: () => Promise<(current: AppData) => AppData>): Promise<boolean> {
     if (busyRef.current) return false;
     const generation = epoch.current; busyRef.current = true; setBusy(true); setMessage('');
@@ -131,11 +155,13 @@ export function App() {
   }
   const actions: AppActions = {
     navigate, setNavigationGuard, selectChild: (id) => { if (id !== selectedChildId && !leaveGuard.current()) return; setSelectedChildId(id); }, loadSchedule,
-    openChild: (id) => { if (!leaveGuard.current()) return; void (async () => { const ok = await perform(async () => { const [child, schedule, groups] = await Promise.all([api.child(id), api.schedule(id, today), api.cards(id)]); return (current) => ({ ...(schedule ? mergeSchedule(current, scheduleFromApi(schedule, current.activities)) : { ...current, schedules: current.schedules.filter((item) => !(item.childId === id && item.date === today)) }), children: current.children.map((item) => item.id === id ? childFromApi(child) : item), cards: { ...current.cards, [id]: Object.values(groups).flat() } }); }); if (ok) { setSelectedChildId(id); navigate('child', true); } })(); },
+    openChild: (id) => { if (!leaveGuard.current()) return; if (!dataRef.current.staffPinConfigured) { setMessage('Set a six-digit staff PIN in Settings before opening Child view.'); navigate('settings', true); return; } void (async () => { const ok = await perform(async () => { const [child, schedule, groups] = await Promise.all([api.child(id), api.schedule(id, today), api.cards(id)]); return (current) => ({ ...(schedule ? mergeSchedule(current, scheduleFromApi(schedule, current.activities)) : { ...current, schedules: current.schedules.filter((item) => !(item.childId === id && item.date === today)) }), children: current.children.map((item) => item.id === id ? childFromApi(child) : item), cards: { ...current.cards, [id]: Object.values(groups).flat() } }); }); if (ok) { setSelectedChildId(id); navigate('child', true); } })(); },
     addChild: async (input) => { let id = 0; const ok = await perform(async () => { const child = await api.createChild(childToApi(input)); id = child.id; return (current) => ({ ...current, children: [...current.children, childFromApi(child)] }); }); if (ok) { setSelectedChildId(id); refreshProgress(id); } return ok; },
     updateChild: (input) => perform(async () => { const child = await api.updateChild(input.id, childToApi(input)); return (current) => ({ ...current, children: current.children.map((item) => item.id === child.id ? childFromApi(child) : item) }); }),
     deleteChild: async (id) => { const ok = await perform(async () => { await api.deleteChild(id); return (current) => ({ ...current, children: current.children.filter((child) => child.id !== id), schedules: current.schedules.filter((item) => item.childId !== id), cards: Object.fromEntries(Object.entries(current.cards).filter(([key]) => Number(key) !== id)), progress: Object.fromEntries(Object.entries(current.progress).filter(([key]) => Number(key) !== id)) }); }); if (ok && selectedChildId === id) setSelectedChildId(data.children.find((child) => child.id !== id)?.id ?? 0); return ok; },
     updatePreferences: (preferences, name) => perform(async () => { const generation = epoch.current; const user = name === undefined ? data.user : await api.updateProfile(name); if (generation === epoch.current) setData((current) => ({ ...current, user })); try { const settings = await api.updateSettings(preferencesToApi(preferences)); return (current) => ({ ...current, user, preferences: preferencesFromApi(settings) }); } catch (error) { throw new Error(`Profile saved. Preferences could not be saved: ${messageOf(error)}`); } }),
+    setStaffPin: async (currentPassword, pin) => { try { await api.setStaffPin(currentPassword, pin); setData((current) => ({ ...current, staffPinConfigured: true })); setMessage('Staff PIN saved.'); return true; } catch (error) { setMessage(messageOf(error)); return false; } },
+    verifyStaffPin: async (pin) => { await api.verifyStaffPin(pin); childModeLock.current = false; },
     updateSchedule: async (draft, original) => { let saved: DailySchedule | undefined; const ok = await refreshAfter(draft.childId, async () => { const result = await api.saveSchedule(draftToApi(draft, original)); saved = scheduleFromApi(result, dataRef.current.activities); return (current) => mergeSchedule(current, saved!); }); return ok ? saved : undefined; },
     copySchedule: (childId, date, from) => refreshAfter(childId, async () => { const saved = await api.createSchedule(childId, date, from); return (current) => mergeSchedule(current, scheduleFromApi(saved, current.activities)); }),
     moveSchedule: (schedule, date) => refreshAfter(schedule.childId, async () => { const moved = await api.moveSchedule(Number(schedule.id), date); return (current) => mergeSchedule({ ...current, schedules: current.schedules.filter((item) => item.id !== schedule.id) }, scheduleFromApi(moved, current.activities)); }),
@@ -162,15 +188,15 @@ export function App() {
   };
   const rootClass = `app-root font-${data.preferences.fontSize} contrast-${data.preferences.contrast}`;
   const banner = message && <div className="auth-error" role="alert"><p>{message}</p><button className="button button-outline" onClick={() => setMessage('')}>Dismiss</button><button className="button button-outline" onClick={() => { if (window.confirm('Reload saved data? Unsaved drafts will be discarded.')) { setMessage(''); setRetry((value) => value + 1); } }}>Reload saved data</button></div>;
-  if (!token || page === 'login' || page === 'register') return <div className={rootClass}>{banner}<AuthScreen key={page} page={page === 'register' ? 'register' : 'login'} onPage={navigate} onLogin={(value, remember) => { const previous = tokenRef.current; epoch.current++; tokenRef.current = value; setLoading(true); if (!writeToken(value, remember, previous)) setMessage('Signed in for this tab only. Browser storage is unavailable.'); setData(emptyData()); setToken(value); navigate('dashboard'); }} /></div>;
-  if (loading || loadError || !data.user) return <main className={rootClass} aria-busy={loading}><div className="staff-main"><Brand /><p role={loadError ? 'alert' : 'status'}>{loadError || 'Loading your workspace…'}</p>{!loading && <button className="button button-primary" onClick={() => setRetry((value) => value + 1)}>Retry</button>}<button className="button button-outline" onClick={() => logout()}>Log out</button></div></main>;
+  if (!sessionActive || page === 'login' || page === 'register') return <div className={rootClass}>{banner}<AuthScreen key={page} page={page === 'register' ? 'register' : 'login'} onPage={navigate} onLogin={(remember) => { epoch.current++; sessionRef.current = true; setLoading(true); if (!writeSession(remember)) setMessage('Signed in for this tab only. Browser storage is unavailable.'); setData(emptyData()); setSessionActive(true); navigate('dashboard'); }} /></div>;
+  if (loading || loadError || !data.user) return <main className={rootClass} aria-busy={loading}><div className="staff-main"><Brand /><p role={loadError ? 'alert' : 'status'}>{loadError || 'Loading your workspace…'}</p>{!loading && <button className="button button-primary" onClick={() => setRetry((value) => value + 1)}>Retry</button>}<button className="button button-outline" onClick={() => { void signOut(); }}>Log out</button></div></main>;
   const content = page === 'child' ? <ChildView data={data} selectedChildId={selectedChildId} today={today} actions={actions} /> : <StaffLayout
     user={data.user}
     page={page as StaffPage}
     menuOpen={menuOpen}
     onMenuToggle={() => setMenuOpen((open) => !open)}
     onNavigate={(next) => navigate(next)}
-    onLogout={() => logout()}
+    onLogout={() => { void signOut(); }}
   >{page === 'schedules' || page === 'tasks' ? <SchedulePages key={selectedChildId} page={page} data={data} selectedChildId={selectedChildId} today={today} actions={actions} /> : <StaffPages page={page} data={data} selectedChildId={selectedChildId} today={today} actions={actions} />}</StaffLayout>;
   return <div className={rootClass} aria-busy={busy}>{banner}{busy && <div className="request-status" role="status">Saving…</div>}<fieldset className="workspace-lock" disabled={busy}>{content}</fieldset></div>;
 }

@@ -13,6 +13,12 @@ async function applySchema(): Promise<void> {
       for (const statement of statements) {
         await connection.query(statement);
       }
+      const [staffPinColumns] = await connection.query<RowDataPacket[]>(
+        "SHOW COLUMNS FROM users LIKE 'staff_pin_hash'",
+      );
+      if (staffPinColumns.length === 0) {
+        await connection.query('ALTER TABLE users ADD COLUMN staff_pin_hash VARCHAR(255) NULL AFTER password_hash');
+      }
       const [columns] = await connection.query<RowDataPacket[]>(
         "SHOW COLUMNS FROM picture_cards LIKE 'is_hidden'",
       );

@@ -1,27 +1,28 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { clearToken, hasTabSession, readToken, tokenKey, writeToken } from '../src/lib/session';
+import { clearLegacyToken, clearSession, readSession, sessionKey, writeSession } from '../src/lib/session';
 function memoryStorage() {
   const items = new Map<string, string>();
   return { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => items.set(key, value), removeItem: (key: string) => items.delete(key) };
 }
 afterEach(() => vi.unstubAllGlobals());
-it('logging out an old session does not erase a newer remembered login', () => {
+it('logout clears browser session markers', () => {
   const tab = memoryStorage(), local = memoryStorage();
-  tab.setItem(tokenKey, 'old'); local.setItem(tokenKey, 'new');
+  tab.setItem(sessionKey, '1'); local.setItem(sessionKey, '1');
   vi.stubGlobal('sessionStorage', tab); vi.stubGlobal('localStorage', local);
-  clearToken('old');
-  expect(tab.getItem(tokenKey)).toBeNull(); expect(local.getItem(tokenKey)).toBe('new');
+  clearSession();
+  expect(tab.getItem(sessionKey)).toBeNull(); expect(local.getItem(sessionKey)).toBeNull();
 });
-it('keeps tab-only sessions independent of a remembered account', () => {
+it('stores only a non-secret marker for a tab-only session', () => {
   const tab = memoryStorage(), local = memoryStorage();
   vi.stubGlobal('sessionStorage', tab); vi.stubGlobal('localStorage', local);
-  local.setItem(tokenKey, 'remembered');
-  expect(writeToken('tab', false, null)).toBe(true);
-  expect(readToken()).toBe('tab'); expect(hasTabSession('tab')).toBe(true);
-  expect(local.getItem(tokenKey)).toBe('remembered');
+  expect(writeSession(false)).toBe(true);
+  expect(readSession()).toBe(true);
+  expect(tab.getItem(sessionKey)).toBe('1'); expect(local.getItem(sessionKey)).toBeNull();
 });
-it('still reads local storage when session storage is unavailable', () => {
-  const local = memoryStorage(); local.setItem(tokenKey, 'remembered');
+it('clears legacy bearer tokens and handles unavailable session storage', () => {
+  const local = memoryStorage(); local.setItem(sessionKey, '1'); local.setItem('araw-session-token-v1', 'legacy-secret');
   vi.stubGlobal('localStorage', local); vi.stubGlobal('sessionStorage', { getItem() { throw new Error('Storage blocked'); } });
-  expect(readToken()).toBe('remembered');
+  expect(readSession()).toBe(true);
+  expect(local.getItem('araw-session-token-v1')).toBeNull();
+  clearLegacyToken();
 });

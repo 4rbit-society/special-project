@@ -13,7 +13,7 @@ export const scheduleFromApi = (value: ApiSchedule, activities: AppData['activit
 export function draftToApi(draft: DailySchedule, saved?: DailySchedule): ScheduleDraftInput {
   return { childId: draft.childId, date: draft.date, ...(saved ? { scheduleId: Number(saved.id), expectedRevision: saved.revision } : {}), expectedTaskIds: saved?.tasks.map((task) => Number(task.id)) ?? [], tasks: draft.tasks.map((task) => ({ ...(/^\d+$/.test(task.id) ? { id: Number(task.id) } : /^\d+$/.test(task.activityId) ? { activityId: Number(task.activityId) } : { name: task.name, icon: task.icon }), start_time: task.startTime || null, duration_min: task.duration })) };
 }
-export const emptyData = (): AppData => ({ user: null, children: [], schedules: [], activities: [], cards: {}, progress: {}, preferences: { fontSize: 'medium', contrast: 'normal', soundOn: true, voiceSpeed: 'normal' } });
+export const emptyData = (): AppData => ({ user: null, staffPinConfigured: false, children: [], schedules: [], activities: [], cards: {}, progress: {}, preferences: { fontSize: 'medium', contrast: 'normal', soundOn: true, voiceSpeed: 'normal' } });
 export function mergeSchedule(data: AppData, schedule: DailySchedule): AppData {
   return { ...data, schedules: [...data.schedules.filter((item) => !(item.childId === schedule.childId && item.date === schedule.date)), schedule] };
 }

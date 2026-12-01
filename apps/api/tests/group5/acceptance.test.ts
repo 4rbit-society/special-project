@@ -22,10 +22,10 @@ describe('MVP acceptance through the API (task 5.6, SRS 9.1)', () => {
     expect(registered.status).toBe(201);
     const login = await request(app).post('/api/auth/login').send({ email, password: 'password123' });
     expect(login.status).toBe(200);
-    const token = { Authorization: `Bearer ${login.body.token as string}` };
-    expect((await request(app).get('/api/auth/me').set(token)).status).toBe(200);
-    // Logout is client-side: clearing the token must revoke access.
-    expect((await request(app).get('/api/auth/me')).status).toBe(401);
+    const cookie = (login.headers['set-cookie'] as string[])[0]!.split(';', 1)[0]!;
+    expect((await request(app).get('/api/auth/me').set('Cookie', cookie)).status).toBe(200);
+    expect((await request(app).post('/api/auth/logout').set('Cookie', cookie)).status).toBe(204);
+    expect((await request(app).get('/api/auth/me').set('Cookie', cookie)).status).toBe(401);
   });
 
   it('item 2: create, edit and delete a child profile, seeing only own children', async () => {

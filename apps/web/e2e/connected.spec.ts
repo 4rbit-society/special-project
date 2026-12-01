@@ -8,6 +8,13 @@ async function register(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to Araw', exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.goto('/#settings');
+  await page.getByLabel('Account password').fill(password);
+  await page.getByLabel('Six-digit PIN').fill('246810');
+  await page.getByLabel('Confirm PIN').fill('246810');
+  await page.getByRole('button', { name: 'Set staff PIN', exact: true }).click();
+  await expect(page.getByText('Staff PIN saved.', { exact: true })).toBeVisible();
+  await page.goto('/#dashboard');
 }
 
 async function addFromLibrary(page: Page, name: string) {
@@ -75,7 +82,8 @@ test('all mounted endpoints support a persisted browser workflow', async ({ page
   await page.locator('.child-done-button').click();
   await expect(page.getByRole('heading', { name: /All done/ })).toBeVisible();
   await page.getByRole('button', { name: 'Return to staff workspace', exact: true }).click();
-  await page.getByRole('button', { name: 'Return to staff workspace', exact: true }).click();
+  await page.getByLabel('Staff PIN').fill('246810');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Progress', exact: true }).click();
   await expect(page.locator('.staff-progress-page time')).toHaveCount(2);
   await page.getByRole('button', { name: 'Child Profiles', exact: true }).click();
@@ -111,7 +119,8 @@ test('all mounted endpoints support a persisted browser workflow', async ({ page
   await expect(page.getByRole('heading', { name: 'Picture cards', exact: true })).toBeVisible();
   await expect(highContrastChild).toHaveCSS('background-image', /sky-clouds-hills-svg\.svg/);
   await page.getByRole('button', { name: 'Return to staff workspace', exact: true }).click();
-  await page.getByRole('button', { name: 'Return to staff workspace', exact: true }).click();
+  await page.getByLabel('Staff PIN').fill('246810');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Schedules', exact: true }).click();
   await openScheduleOption(page, 'Date');
   const sourceDate = await page.getByLabel('Date', { exact: true }).inputValue();
@@ -133,15 +142,15 @@ test('all mounted endpoints support a persisted browser workflow', async ({ page
   await page.getByRole('button', { name: 'Log out', exact: true }).first().click();
   await page.goto('/#dashboard');
   await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
-  const expected = ['GET /api/health','POST /api/auth/register','POST /api/auth/login','GET /api/auth/me','PATCH /api/auth/me','GET /api/children','POST /api/children','GET /api/children/:id','PUT /api/children/:id','DELETE /api/children/:id','GET /api/activities','POST /api/activities','GET /api/schedules','POST /api/schedules','PUT /api/schedules','PUT /api/schedules/:id','DELETE /api/schedules/:id','POST /api/tasks','PUT /api/tasks/:id','DELETE /api/tasks/:id','PATCH /api/tasks/:id/complete','GET /api/cards','POST /api/cards','PATCH /api/cards/:id','DELETE /api/cards/:id','GET /api/progress/:id','GET /api/progress/:id/activities','GET /api/settings','PUT /api/settings'];
+  const expected = ['GET /api/health','POST /api/auth/register','POST /api/auth/login','POST /api/auth/logout','GET /api/auth/me','PATCH /api/auth/me','GET /api/auth/me/pin','PUT /api/auth/me/pin','POST /api/auth/me/verify-pin','GET /api/children','POST /api/children','GET /api/children/:id','PUT /api/children/:id','DELETE /api/children/:id','GET /api/activities','POST /api/activities','GET /api/schedules','POST /api/schedules','PUT /api/schedules','PUT /api/schedules/:id','DELETE /api/schedules/:id','POST /api/tasks','PUT /api/tasks/:id','DELETE /api/tasks/:id','PATCH /api/tasks/:id/complete','GET /api/cards','POST /api/cards','PATCH /api/cards/:id','DELETE /api/cards/:id','GET /api/progress/:id','GET /api/progress/:id/activities','GET /api/settings','PUT /api/settings'];
   expect([...endpoints]).toEqual(expect.arrayContaining(expected));
 });
 test('expired sessions clear cached user data and return to login', async ({ page }) => {
-  await page.addInitScript(() => sessionStorage.setItem('araw-session-token-v1', 'forged-token'));
+  await page.addInitScript(() => sessionStorage.setItem('araw-session-active-v1', '1'));
   await page.goto('/#profiles');
   await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
   await expect(page.getByText('Your session expired. Please log in again.', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem('araw-session-token-v1'))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem('araw-session-active-v1'))).toBeNull();
 });
 test('an unreachable API is shown as an error and can be retried', async ({ page }) => {
   await register(page);
@@ -173,7 +182,8 @@ test('mobile completion persists and signing into another account shows no previ
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('mobile-child.png'), fullPage: true });
   await page.getByRole('button', { name: 'Return to staff workspace', exact: true }).click();
-  await page.getByRole('button', { name: 'Return to staff workspace', exact: true }).click();
+  await page.getByLabel('Staff PIN').fill('246810');
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('navigation').getByRole('button', { name: 'Log out', exact: true }).click();
   await register(page);
@@ -290,9 +300,8 @@ test('registration retries login without creating the account twice', async ({ p
   expect(attempts).toBe(2);
 });
 
-test('a remembered login in another tab does not sign out a tab-only session', async ({ page, context }) => {
+test('a remembered login in another tab replaces the shared browser session', async ({ page, context }) => {
   await register(page);
-  const first = await page.evaluate(() => sessionStorage.getItem('araw-session-token-v1'));
   const other = await context.newPage();
   await other.goto('/#register');
   await other.getByLabel('Name', { exact: true }).fill('Other Caregiver');
@@ -303,16 +312,16 @@ test('a remembered login in another tab does not sign out a tab-only session', a
   await expect(other.getByRole('heading', { name: 'Welcome to Araw', exact: true })).toBeVisible({ timeout: 15_000 });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Welcome to Araw', exact: true })).toBeVisible({ timeout: 15_000 });
-  expect(await page.evaluate(() => sessionStorage.getItem('araw-session-token-v1'))).toBe(first);
-  expect(await other.evaluate(() => localStorage.getItem('araw-session-token-v1'))).toBeTruthy();
+  await expect(page.getByRole('heading', { name: 'Good morning, Other Caregiver!' })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('araw-session-token-v1'))).toBeNull();
+  expect(await other.evaluate(() => localStorage.getItem('araw-session-active-v1'))).toBe('1');
 });
 
 test('stale timing conflicts retain the editor draft and the newer server timing', async ({ page }) => {
   await openEditor(page);
   await page.getByRole('button', { name: 'Save schedule', exact: true }).first().click();
   await expect(page.getByText('Schedule saved', { exact: true })).toBeVisible();
-  const token = await page.evaluate(() => sessionStorage.getItem('araw-session-token-v1'));
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = {};
   const children = await (await page.request.get('/api/children', { headers })).json();
   const date = await readScheduleDate(page);
   const schedule = await (await page.request.get(`/api/schedules?childId=${children[0].id}&date=${date}`, { headers })).json();

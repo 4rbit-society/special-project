@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { UserRepository } from '../users/userRepository.js';
+import type { AuthSessionRepository } from '../auth/sessionRepository.js';
 import { asyncHandler, HttpError } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { currentUser, requireAuth } from '../middleware/requireAuth.js';
@@ -12,9 +13,9 @@ import {
 } from '../db/feature-data.js';
 import { createChildSchema, idParamSchema, updateChildSchema } from '@starter/shared';
 
-export function childrenRouter(users: UserRepository): Router {
+export function childrenRouter(users: UserRepository, sessions: AuthSessionRepository): Router {
   const router = Router();
-  router.use(requireAuth(users));
+  router.use(requireAuth(users, sessions));
 
   router.get(
     '/',

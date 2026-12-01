@@ -9,7 +9,7 @@ async function register(page: Page) {
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to Araw', exact: true })).toBeVisible({ timeout: 15_000 });
   await page.goto('/#settings');
-  await page.getByLabel('Account password').fill(password);
+  await page.getByLabel('Account password', { exact: true }).fill(password);
   await page.getByLabel('Six-digit PIN').fill('246810');
   await page.getByLabel('Confirm PIN').fill('246810');
   await page.getByRole('button', { name: 'Set staff PIN', exact: true }).click();

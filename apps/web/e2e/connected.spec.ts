@@ -186,6 +186,7 @@ test('mobile completion persists and signing into another account shows no previ
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('navigation').getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
   await register(page);
   await expect(page.getByText('Mobile Child', { exact: true })).toHaveCount(0);
 });
@@ -312,7 +313,11 @@ test('a remembered login in another tab replaces the shared browser session', as
   await expect(other.getByRole('heading', { name: 'Welcome to Araw', exact: true })).toBeVisible({ timeout: 15_000 });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Welcome to Araw', exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('heading', { name: 'Good morning, Other Caregiver!' })).toBeVisible();
+  const activeUser = await page.evaluate(async () => {
+    const response = await fetch('/api/auth/me', { credentials: 'include' });
+    return response.json() as Promise<{ name: string }>;
+  });
+  expect(activeUser.name).toBe('Other Caregiver');
   expect(await page.evaluate(() => sessionStorage.getItem('araw-session-token-v1'))).toBeNull();
   expect(await other.evaluate(() => localStorage.getItem('araw-session-active-v1'))).toBe('1');
 });

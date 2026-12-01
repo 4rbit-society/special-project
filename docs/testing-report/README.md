@@ -32,8 +32,9 @@ Checks completed on this branch:
 - `git diff --check` — passed with no whitespace errors.
 - `npm run db:schema` — applied eight schema statements successfully against the configured local database. This also migrated the existing database for the new PIN and session features.
 - Manual local run — after the schema migration, the user reported that the application was working and account creation/login succeeded.
+- Pull request CI — passed on the latest branch commit: API unit tests, frontend API-client tests, MySQL route integration tests, MySQL-backed database tests, connected browser tests (16 passed), MariaDB route integration tests, and MariaDB-backed database tests.
 
-The automated test suite was not run for this change set. Updated test fixtures and specs are included for review, but their execution remains to be done.
+The full automated suite was not run locally because this workspace has no dedicated `*_test` database configured. CI ran the database and browser suites against dedicated test databases. During CI review, the schema table expectation and PIN/account-switch browser assertions were corrected; the latest run is green.
 
 ## Scope and follow-up
 

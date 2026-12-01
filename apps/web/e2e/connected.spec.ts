@@ -13,7 +13,7 @@ async function register(page: Page) {
   await page.getByLabel('Six-digit PIN').fill('246810');
   await page.getByLabel('Confirm PIN').fill('246810');
   await page.getByRole('button', { name: 'Set staff PIN', exact: true }).click();
-  await expect(page.getByText('Staff PIN saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').getByText('Staff PIN saved.', { exact: true })).toBeVisible();
   await page.goto('/#dashboard');
 }
 

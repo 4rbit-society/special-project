@@ -17,24 +17,31 @@ The PIN is a short staff check for returning to the workspace. It is not the acc
 
 ## Implementation details
 
-- Added `auth_sessions` storage and the `staff_pin_hash` user field. The schema script adds the new PIN column to existing databases and creates the session table.
+- Added `auth_sessions` storage and the `staff_pin_hash` user field. The schema runner applies the base schema and records legacy upgrades in the versioned `schema_migrations` table.
 - Protected API routes validate session state in addition to the signed token. Session expiry, revocation, and PIN lockout are checked server-side.
-- Login uses an HttpOnly, SameSite cookie; production cookies are Secure. The API validates request origins for write operations and supports configured frontend origins.
+- Login uses an HttpOnly cookie whose name, path, and SameSite policy come from API configuration; production cookies are Secure. The API validates request origins for write operations and supports configured frontend origins.
 - The web client sends cookies with API requests and stores only a non-secret active-session marker in browser storage. Logout waits for the server-side revocation before clearing local app state.
 - Settings requires the current account password when setting or changing the PIN. PIN verification failures are rate limited per authenticated session.
 - Updated API and browser-flow fixtures, deployment proxy settings, environment examples, and the SRS/backend documentation to match the new behavior.
 
-## Verification evidence
+## Earlier branch verification
 
-Checks completed on this branch:
+These checks were completed before the review-feedback follow-up:
 
 - `npm run typecheck` — passed for API, web, and shared workspaces.
 - `git diff --check` — passed with no whitespace errors.
-- `npm run db:schema` — applied eight schema statements successfully against the configured local database. This also migrated the existing database for the new PIN and session features.
+- `npm run db:schema` — applied eight schema statements against the configured local database and migrated it for the PIN and session features.
 - Manual local run — after the schema migration, the user reported that the application was working and account creation/login succeeded.
-- Pull request CI — passed on the latest branch commit: API unit tests, frontend API-client tests, MySQL route integration tests, MySQL-backed database tests, connected browser tests (16 passed), MariaDB route integration tests, and MariaDB-backed database tests.
+- Pull request CI — passed before this follow-up: API unit tests, frontend API-client tests, MySQL route integration tests, MySQL-backed database tests, connected browser tests (16 passed), MariaDB route integration tests, and MariaDB-backed database tests.
 
-The full automated suite was not run locally because this workspace has no dedicated `*_test` database configured. CI ran the database and browser suites against dedicated test databases. During CI review, the schema table expectation and PIN/account-switch browser assertions were corrected; the latest run is green.
+The full database suite was not run locally because this workspace has no dedicated `*_test` database configured. During the earlier CI review, the schema table expectation and PIN/account-switch browser assertions were corrected.
+
+## Review feedback follow-up verification
+
+- `npm run typecheck -w @starter/api` — passed.
+- `npx tsc -p apps/api/tsconfig.docker.json --noEmit` — passed, including deployable scripts.
+- `npm test -w @starter/api` — passed (183 tests, 2 todo).
+- The database migration suite was not run in this session; it requires a dedicated `*_test` database.
 
 ## Scope and follow-up
 

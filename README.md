@@ -30,7 +30,8 @@ apps/
       app.ts              # Express application and CORS
       server.ts           # Environment, listener, shutdown
     scripts/
-      schema.ts          # Apply schema.sql
+      schema.ts          # Apply schema.sql and versioned migrations
+      migrations.ts      # Track database schema upgrades
       seed.ts            # Seed library and demo schedules
     schema.sql
     .env.example
@@ -61,6 +62,10 @@ Start Docker Desktop with Linux containers. Copy the root `.env.example` to `.en
 and replace `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `JWT_SECRET` with distinct
 random values (use at least 32 characters for the JWT secret). This Compose
 configuration is independent of `apps/api/.env`. Same-origin requests through the supplied Nginx proxy are accepted automatically. If you host the frontend and API on separate origins, set `FRONTEND_ORIGIN` in `.env` to the exact browser-visible frontend origin, including `https://` when TLS is enabled.
+The authentication cookie name, path, and SameSite policy can be customized with
+`AUTH_COOKIE_NAME`, `AUTH_COOKIE_PATH`, and `AUTH_COOKIE_SAME_SITE`. HttpOnly is
+always enabled, Secure is automatic in production, and SameSite=None requires
+production mode.
 
 ```sh
 docker compose up -d --build --wait
@@ -113,7 +118,7 @@ The seed-only demo caregiver has no login password; create a normal account to u
 - `npm run dev`: run both apps with automatic reload.
 - `npm run typecheck`: check every workspace.
 - `npm run build`: compile shared schemas and the API, then build the frontend.
-- `npm run db:schema`: create the database tables (the database itself must already exist).
+- `npm run db:schema`: create the database tables and apply tracked migrations (the database itself must already exist).
 - `npm run db:seed`: add the activity library, default cards, and demo schedules.
 - `npm test -w @starter/api`: run isolated API unit tests without using application database credentials.
 - `npm run test:database -w @starter/api`: run database, schema, seed, and user repository tests against a dedicated `*_test` database.
@@ -121,6 +126,9 @@ The seed-only demo caregiver has no login password; create a normal account to u
 - `npm run test:e2e -w @starter/web`: run connected browser tests against a dedicated empty MySQL test database (see below).
 - `npm start`: run the compiled API after building.
 - `npm run preview -w @starter/web`: preview the frontend build locally (no development API proxy).
+
+See [the review feedback follow-up](docs/review-feedback/README.md) for the cookie
+configuration and schema migration design.
 
 Rerunning the seed adds missing sample records without overwriting existing task edits or completion state.
 

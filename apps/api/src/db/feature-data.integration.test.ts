@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { getAuthCookieConfig } from '../config.js';
 
 loadEnv({ path: fileURLToPath(new URL('../../.env.test', import.meta.url)) });
 
@@ -112,7 +113,7 @@ async function createSessionCookie(userId: number): Promise<{ Cookie: string }> 
   const token = jwt.sign({}, jwtSecret, {
     algorithm: 'HS256', subject: String(userId), jwtid: sessionId, expiresIn: '1h',
   });
-  return { Cookie: `araw_session=${token}` };
+  return { Cookie: `${getAuthCookieConfig().name}=${token}` };
 }
 
 async function stopApi(): Promise<void> {

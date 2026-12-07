@@ -1,6 +1,5 @@
 import type { Response } from 'express';
-
-export const AUTH_COOKIE = 'araw_session';
+import { AUTH_COOKIE_CONFIG } from '../config.js';
 
 export function cookieValue(header: string | undefined, name: string): string | null {
   if (!header) return null;
@@ -13,14 +12,18 @@ export function cookieValue(header: string | undefined, name: string): string | 
 }
 
 export function setAuthCookie(res: Response, token: string, maxAgeSeconds?: number): void {
-  const attributes = [`${AUTH_COOKIE}=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
-  if (process.env.NODE_ENV === 'production') attributes.push('Secure');
+  const attributes = [`${AUTH_COOKIE_CONFIG.name}=${encodeURIComponent(token)}`, `Path=${AUTH_COOKIE_CONFIG.path}`];
+  if (AUTH_COOKIE_CONFIG.httpOnly) attributes.push('HttpOnly');
+  attributes.push(`SameSite=${AUTH_COOKIE_CONFIG.sameSite}`);
+  if (AUTH_COOKIE_CONFIG.secure) attributes.push('Secure');
   if (maxAgeSeconds !== undefined) attributes.push(`Max-Age=${maxAgeSeconds}`);
   res.setHeader('Set-Cookie', attributes.join('; '));
 }
 
 export function clearAuthCookie(res: Response): void {
-  const attributes = [`${AUTH_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-  if (process.env.NODE_ENV === 'production') attributes.push('Secure');
+  const attributes = [`${AUTH_COOKIE_CONFIG.name}=`, `Path=${AUTH_COOKIE_CONFIG.path}`];
+  if (AUTH_COOKIE_CONFIG.httpOnly) attributes.push('HttpOnly');
+  attributes.push(`SameSite=${AUTH_COOKIE_CONFIG.sameSite}`, 'Max-Age=0');
+  if (AUTH_COOKIE_CONFIG.secure) attributes.push('Secure');
   res.setHeader('Set-Cookie', attributes.join('; '));
 }

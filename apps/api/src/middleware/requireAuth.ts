@@ -1,7 +1,7 @@
 import type { Request, RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
-import { getJwtSecret } from '../config.js';
-import { AUTH_COOKIE, cookieValue } from '../auth/cookies.js';
+import { AUTH_COOKIE_CONFIG, getJwtSecret } from '../config.js';
+import { cookieValue } from '../auth/cookies.js';
 import type { AuthSessionRepository } from '../auth/sessionRepository.js';
 import { HttpError } from '../lib/errors.js';
 import type { PublicUser, UserRepository } from '../users/userRepository.js';
@@ -22,7 +22,7 @@ export function currentUser(req: Request): PublicUser {
 /** Verifies the HttpOnly session cookie and attaches the user to the request (FR-AUTH-05). */
 export function requireAuth(users: UserRepository, sessions: AuthSessionRepository): RequestHandler {
   return async (req, _res, next) => {
-    const token = cookieValue(req.headers.cookie, AUTH_COOKIE);
+    const token = cookieValue(req.headers.cookie, AUTH_COOKIE_CONFIG.name);
     if (!token) throw new HttpError(401, 'Authentication required');
 
     let userId: number;

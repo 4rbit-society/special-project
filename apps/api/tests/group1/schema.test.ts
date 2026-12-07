@@ -26,7 +26,22 @@ describe('1.2 schema script', () => {
       'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()',
     );
     const names = rows.map((r) => String(r.name).toLowerCase()).sort();
-    expect(names).toEqual(['activities', 'auth_sessions', 'children', 'picture_cards', 'schedules', 'settings', 'tasks', 'users']);
+    expect(names).toEqual(['activities', 'auth_sessions', 'children', 'picture_cards', 'schema_migrations', 'schedules', 'settings', 'tasks', 'users']);
+  });
+
+  it('records migrations and skips them on subsequent schema runs', async () => {
+    const [beforeRows] = await getDatabasePool().query<Array<RowDataPacket & { count: number }>>(
+      'SELECT COUNT(*) AS count FROM schema_migrations',
+    );
+    const beforeCount = Number(beforeRows[0]?.count);
+    expect(beforeCount).toBeGreaterThan(0);
+
+    applySchema();
+
+    const [afterRows] = await getDatabasePool().query<Array<RowDataPacket & { count: number }>>(
+      'SELECT COUNT(*) AS count FROM schema_migrations',
+    );
+    expect(Number(afterRows[0]?.count)).toBe(beforeCount);
   });
 
   it('enforces unique users.email', async () => {

@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { loginSchema, registerSchema, staffPinSchema, updateStaffPinSchema } from '../auth/schemas.js';
-import { AUTH_COOKIE, clearAuthCookie, cookieValue, setAuthCookie } from '../auth/cookies.js';
+import { clearAuthCookie, cookieValue, setAuthCookie } from '../auth/cookies.js';
 import type { AuthSessionRepository } from '../auth/sessionRepository.js';
-import { getJwtSecret, JWT_EXPIRES_IN, REMEMBERED_SESSION_EXPIRES_IN } from '../config.js';
+import { AUTH_COOKIE_CONFIG, getJwtSecret, JWT_EXPIRES_IN, REMEMBERED_SESSION_EXPIRES_IN } from '../config.js';
 import { HttpError } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -54,7 +54,7 @@ export function authRouter(users: UserRepository, sessions: AuthSessionRepositor
   });
 
   router.post('/logout', async (req, res) => {
-    const token = cookieValue(req.headers.cookie, AUTH_COOKIE);
+    const token = cookieValue(req.headers.cookie, AUTH_COOKIE_CONFIG.name);
     let sessionId = '';
     if (token) {
       try {

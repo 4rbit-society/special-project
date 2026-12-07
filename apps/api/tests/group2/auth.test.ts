@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { InMemoryUserRepository } from '../../src/users/userRepository.js';
 import { InMemoryAuthSessionRepository } from '../../src/auth/sessionRepository.js';
+import { AUTH_COOKIE_CONFIG } from '../../src/config.js';
 
 const valid = { name: 'Ana', email: 'ana@example.com', password: 'password123', role: 'caregiver' };
 let app: ReturnType<typeof createApp>;
@@ -65,7 +66,11 @@ describe('login', () => {
     const payload = jwt.decode(token) as { sub: string; iat: number; exp: number };
     expect(payload.sub).toBe('1');
     expect(payload.exp - payload.iat).toBe(3600);
+    expect(cookie).toContain(`${AUTH_COOKIE_CONFIG.name}=`);
+    expect(cookie).toContain(`Path=${AUTH_COOKIE_CONFIG.path}`);
     expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain(`SameSite=${AUTH_COOKIE_CONFIG.sameSite}`);
+    expect(cookie.includes('Secure')).toBe(AUTH_COOKIE_CONFIG.secure);
     expect(login.body).not.toHaveProperty('token');
   });
 
@@ -76,6 +81,22 @@ describe('login', () => {
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
     expect(wrong.body).toEqual(unknown.body);
+  });
+});
+
+describe('logout', () => {
+  it('clears the configured authentication cookie', async () => {
+    const cookie = await loginCookie();
+    const response = await request(app).post('/api/auth/logout').set('Cookie', cookie);
+    const clearedCookie = (response.headers['set-cookie'] as string[])[0]!;
+
+    expect(response.status).toBe(204);
+    expect(clearedCookie).toContain(`${AUTH_COOKIE_CONFIG.name}=`);
+    expect(clearedCookie).toContain(`Path=${AUTH_COOKIE_CONFIG.path}`);
+    expect(clearedCookie).toContain('HttpOnly');
+    expect(clearedCookie).toContain(`SameSite=${AUTH_COOKIE_CONFIG.sameSite}`);
+    expect(clearedCookie).toContain('Max-Age=0');
+    expect(clearedCookie.includes('Secure')).toBe(AUTH_COOKIE_CONFIG.secure);
   });
 });
 
@@ -92,20 +113,20 @@ describe('me / protected routes', () => {
   });
 
   it('rejects a malformed token', async () => {
-    const res = await request(app).get('/api/auth/me').set('Cookie', 'araw_session=garbage');
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${AUTH_COOKIE_CONFIG.name}=garbage`);
     expect(res.status).toBe(401);
   });
 
   it('rejects an expired token', async () => {
     const expired = jwt.sign({}, process.env.JWT_SECRET!, { subject: '1', jwtid: 'expired-session', expiresIn: -10 });
-    const res = await request(app).get('/api/auth/me').set('Cookie', `araw_session=${expired}`);
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${AUTH_COOKIE_CONFIG.name}=${expired}`);
     expect(res.status).toBe(401);
   });
 
   it('rejects a token signed with another secret', async () => {
     await loginCookie();
     const forged = jwt.sign({}, 'some-other-secret-value-xx', { subject: '1' });
-    const res = await request(app).get('/api/auth/me').set('Cookie', `araw_session=${forged}`);
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${AUTH_COOKIE_CONFIG.name}=${forged}`);
     expect(res.status).toBe(401);
   });
 });

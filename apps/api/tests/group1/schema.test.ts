@@ -21,12 +21,27 @@ async function seedFamily(): Promise<void> {
 }
 
 describe('1.2 schema script', () => {
-  it('creates all seven SRS tables', async () => {
+  it('creates all required tables, including auth sessions', async () => {
     const [rows] = await getDatabasePool().query<RowDataPacket[]>(
       'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()',
     );
     const names = rows.map((r) => String(r.name).toLowerCase()).sort();
-    expect(names).toEqual(['activities', 'children', 'picture_cards', 'schedules', 'settings', 'tasks', 'users']);
+    expect(names).toEqual(['activities', 'auth_sessions', 'children', 'picture_cards', 'schedules', 'schema_migrations', 'settings', 'tasks', 'users']);
+  });
+
+  it('records migrations and skips them on subsequent schema runs', async () => {
+    const [beforeRows] = await getDatabasePool().query<Array<RowDataPacket & { count: number }>>(
+      'SELECT COUNT(*) AS count FROM schema_migrations',
+    );
+    const beforeCount = Number(beforeRows[0]?.count);
+    expect(beforeCount).toBeGreaterThan(0);
+
+    applySchema();
+
+    const [afterRows] = await getDatabasePool().query<Array<RowDataPacket & { count: number }>>(
+      'SELECT COUNT(*) AS count FROM schema_migrations',
+    );
+    expect(Number(afterRows[0]?.count)).toBe(beforeCount);
   });
 
   it('enforces unique users.email', async () => {

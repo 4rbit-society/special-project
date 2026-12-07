@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { getAuthCookieConfig } from '../config.js';
 
 loadEnv({ path: fileURLToPath(new URL('../../.env.test', import.meta.url)) });
 
@@ -40,20 +41,8 @@ process.env.DB_PASSWORD = databaseConfig.password;
 process.env.DB_NAME = databaseConfig.name;
 
 const userIds = [1, 2] as const;
-const alice = {
-  Authorization: `Bearer ${jwt.sign({}, jwtSecret, {
-    algorithm: 'HS256',
-    subject: '1',
-    expiresIn: '1h',
-  })}`,
-};
-const bob = {
-  Authorization: `Bearer ${jwt.sign({}, jwtSecret, {
-    algorithm: 'HS256',
-    subject: '2',
-    expiresIn: '1h',
-  })}`,
-};
+let alice: { Cookie: string };
+let bob: { Cookie: string };
 let activityId: number | undefined;
 let defaultCardId: number | undefined;
 let fixtureCreated = false;
@@ -114,6 +103,19 @@ async function startApi(): Promise<void> {
   throw new Error(`Test API did not become ready: ${output}`);
 }
 
+async function createSessionCookie(userId: number): Promise<{ Cookie: string }> {
+  const sessionId = randomUUID();
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  await getDatabasePool().execute(
+    'INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)',
+    [sessionId, userId, expiresAt.toISOString().slice(0, 19).replace('T', ' ')],
+  );
+  const token = jwt.sign({}, jwtSecret, {
+    algorithm: 'HS256', subject: String(userId), jwtid: sessionId, expiresIn: '1h',
+  });
+  return { Cookie: `${getAuthCookieConfig().name}=${token}` };
+}
+
 async function stopApi(): Promise<void> {
   if (!apiProcess) {
     return;
@@ -167,6 +169,8 @@ describe('MySQL feature route integration', () => {
        VALUES (1, 'Integration Alice', 'integration-alice@special-project.invalid', NULL, 'caregiver'),
               (2, 'Integration Bob', 'integration-bob@special-project.invalid', NULL, 'caregiver')`,
     );
+    alice = await createSessionCookie(1);
+    bob = await createSessionCookie(2);
     fixtureCreated = true;
 
     const [activityResult] = await getDatabasePool().execute<ResultSetHeader>(

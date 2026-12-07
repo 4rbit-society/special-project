@@ -44,6 +44,7 @@ export interface AppData {
   schedules: DailySchedule[];
   preferences: Preferences;
   user: PublicUser | null;
+  staffPinConfigured: boolean;
   activities: Array<Pick<ScheduleTask, 'activityId' | 'name' | 'icon' | 'category'>>;
   cards: Record<number, ApiCard[]>;
   progress: Record<number, ProgressSummary>;
@@ -57,6 +58,8 @@ export interface AppActions {
   updateChild: (child: ChildProfile) => Promise<boolean>;
   deleteChild: (id: number) => Promise<boolean>;
   updatePreferences: (preferences: Preferences, name?: string) => Promise<boolean>;
+  setStaffPin: (currentPassword: string, pin: string) => Promise<boolean>;
+  verifyStaffPin: (pin: string) => Promise<void>;
   updateSchedule: (schedule: DailySchedule, base?: DailySchedule) => Promise<DailySchedule | undefined>;
   setNavigationGuard: (guard: () => boolean) => () => void;
   markTask: (childId: number, taskId: string, done: boolean, date?: string) => Promise<boolean>;

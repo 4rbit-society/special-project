@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import type { UserRepository } from '../users/userRepository.js';
+import type { AuthSessionRepository } from '../auth/sessionRepository.js';
 import { asyncHandler, HttpError } from '../lib/errors.js';
 import { parse } from '../lib/validate.js';
 import { currentUser, requireAuth } from '../middleware/requireAuth.js';
@@ -22,9 +23,9 @@ import {
   updateTaskSchema,
 } from '@starter/shared';
 
-export function tasksRouter(users: UserRepository): Router {
+export function tasksRouter(users: UserRepository, sessions: AuthSessionRepository): Router {
   const router = Router();
-  router.use(requireAuth(users));
+  router.use(requireAuth(users, sessions));
 
   async function ownedTask(req: Request, id: number): Promise<Task> {
     const task = await findTaskForUser(id, currentUser(req).id);

@@ -197,6 +197,11 @@
 .staff-step p { color: var(--staff-muted); margin-bottom: 8px; }
 .staff-step .staff-button { min-width: 320px; }
 
+.staff-pin-panel { display:grid; gap:16px; padding:24px; }
+.staff-pin-panel h2,.staff-pin-panel p { margin:0; }
+.staff-pin-form { display:grid; gap:16px; max-width:480px; }
+.staff-pin-form .staff-button { min-height:48px; }
+
 @media (max-width: 1000px) {
   .staff-stats { gap: 12px; }
   .staff-stat-card { gap: 8px; }

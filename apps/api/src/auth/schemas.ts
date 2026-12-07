@@ -16,4 +16,14 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email,
   password: z.string().min(1, 'Password is required').refine(bcryptLength, 'Password must be at most 72 UTF-8 bytes'),
+  remember: z.boolean().optional().default(false),
+});
+
+export const staffPinSchema = z.object({
+  pin: z.string().regex(/^\d{6}$/, 'Staff PIN must be exactly 6 digits'),
+});
+
+export const updateStaffPinSchema = z.object({
+  currentPassword: z.string().min(1, 'Password is required').refine(bcryptLength, 'Password must be at most 72 UTF-8 bytes'),
+  pin: z.string().regex(/^\d{6}$/, 'Staff PIN must be exactly 6 digits'),
 });

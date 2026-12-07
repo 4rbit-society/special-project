@@ -15,7 +15,7 @@ npm run dev -w @starter/web
 
 Open http://localhost:5173. On PowerShell systems that block `npm.ps1`, use `npm.cmd` instead of `npm`.
 
-The screens now use the authenticated backend for profiles, schedules/tasks, cards, progress and settings. Start MySQL and the API using the setup below before logging in. Register a real account; the old frontend demo data is not imported. Tokens are stored in session storage by default or local storage when Remember me is selected; logout clears the current session and discards cached user data, while preserving a newer account session in another tab. Expired sessions return to login. The communication board uses browser speech synthesis when available. Schedule/progress calendar dates use the browser's local day; completion timestamps are stored in UTC.
+The screens now use the authenticated backend for profiles, schedules/tasks, cards, progress and settings. Start MySQL and the API using the setup below before logging in. Register a real account; the old frontend demo data is not imported. Login uses a signed HttpOnly cookie backed by a revocable server session; regular sessions expire after one hour, while Remember me lasts up to seven days. Logout revokes the current server session. A six-digit staff PIN must be configured in Settings before opening Child view and is required to return to staff controls. The PIN is stored as a salted hash, and five incorrect attempts lock that session for five minutes. Expired sessions return to login. The communication board uses browser speech synthesis when available. Schedule/progress calendar dates use the browser's local day; completion timestamps are stored in UTC.
 
 Verify the frontend with `npm run typecheck -w @starter/web` and `npm run build -w @starter/web`.
 
@@ -30,7 +30,8 @@ apps/
       app.ts              # Express application and CORS
       server.ts           # Environment, listener, shutdown
     scripts/
-      schema.ts          # Apply schema.sql
+      schema.ts          # Apply schema.sql and versioned migrations
+      migrations.ts      # Track database schema upgrades
       seed.ts            # Seed library and demo schedules
     schema.sql
     .env.example
@@ -60,7 +61,11 @@ tsconfig.base.json
 Start Docker Desktop with Linux containers. Copy the root `.env.example` to `.env`
 and replace `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `JWT_SECRET` with distinct
 random values (use at least 32 characters for the JWT secret). This Compose
-configuration is independent of `apps/api/.env`.
+configuration is independent of `apps/api/.env`. Same-origin requests through the supplied Nginx proxy are accepted automatically. If you host the frontend and API on separate origins, set `FRONTEND_ORIGIN` in `.env` to the exact browser-visible frontend origin, including `https://` when TLS is enabled.
+The authentication cookie name, path, and SameSite policy can be customized with
+`AUTH_COOKIE_NAME`, `AUTH_COOKIE_PATH`, and `AUTH_COOKIE_SAME_SITE`. HttpOnly is
+always enabled, Secure is automatic in production, and SameSite=None requires
+production mode.
 
 ```sh
 docker compose up -d --build --wait
@@ -113,7 +118,7 @@ The seed-only demo caregiver has no login password; create a normal account to u
 - `npm run dev`: run both apps with automatic reload.
 - `npm run typecheck`: check every workspace.
 - `npm run build`: compile shared schemas and the API, then build the frontend.
-- `npm run db:schema`: create the database tables (the database itself must already exist).
+- `npm run db:schema`: create the database tables and apply tracked migrations (the database itself must already exist).
 - `npm run db:seed`: add the activity library, default cards, and demo schedules.
 - `npm test -w @starter/api`: run isolated API unit tests without using application database credentials.
 - `npm run test:database -w @starter/api`: run database, schema, seed, and user repository tests against a dedicated `*_test` database.
@@ -121,6 +126,9 @@ The seed-only demo caregiver has no login password; create a normal account to u
 - `npm run test:e2e -w @starter/web`: run connected browser tests against a dedicated empty MySQL test database (see below).
 - `npm start`: run the compiled API after building.
 - `npm run preview -w @starter/web`: preview the frontend build locally (no development API proxy).
+
+See [the review feedback follow-up](docs/review-feedback/README.md) for the cookie
+configuration and schema migration design.
 
 Rerunning the seed adds missing sample records without overwriting existing task edits or completion state.
 
@@ -132,7 +140,7 @@ API failures expose an `error` string. Malformed JSON, malformed route parameter
 
 ### Child profiles, activities, schedules and tasks
 
-The API persists child, activity, schedule and task data in MySQL. Progress reads those same records. Child, schedule and task queries are scoped to the authenticated user's ID, and deleting a child relies on the schema's foreign-key cascades. Requests use the real JWT middleware. API unit tests use the in-memory mock store only when running under Vitest without database configuration. Task completion timestamps are stored and returned in UTC; the browser passes its local calendar date to progress (API clients that omit `date` retain the UTC default). Schedule creation and task copying commit together. See [the backend plan](docs/BACKEND_TASKS.md).
+The API persists child, activity, schedule and task data in MySQL. Progress reads those same records. Child, schedule and task queries are scoped to the authenticated user's ID, and deleting a child relies on the schema's foreign-key cascades. Requests use a signed JWT in an HttpOnly cookie, checked against the revocable MySQL session record. API unit tests use the in-memory mock store only when running under Vitest without database configuration. Task completion timestamps are stored and returned in UTC; the browser passes its local calendar date to progress (API clients that omit `date` retain the UTC default). Schedule creation and task copying commit together. See [the backend plan](docs/BACKEND_TASKS.md).
 
 | Method and path | Response |
 | --- | --- |
@@ -143,7 +151,7 @@ The API persists child, activity, schedule and task data in MySQL. Progress read
 | `DELETE /api/children/:id` | `200`, `{ "success": true }`; removes the child's schedules and tasks through database cascades |
 | `GET /api/activities` | `200`, array of shared activities with `id`, `name`, `icon`, `category` |
 
-All child and activity endpoints require a valid JWT. Missing/invalid tokens return `401`; invalid input returns `400`; missing or another user's child returns the same `404`. Errors use `{ "error": "message" }`. Ownership comes from authentication; client-supplied ids, ownership and timestamps are rejected in child bodies. Deletion confirmation belongs in the frontend.
+All child and activity endpoints require a valid, unexpired, non-revoked session cookie. Missing/invalid sessions return `401`; invalid input returns `400`; missing or another user's child returns the same `404`. Errors use `{ "error": "message" }`. Ownership comes from authentication; client-supplied ids, ownership and timestamps are rejected in child bodies. Deletion confirmation belongs in the frontend.
 
 Example create body:
 

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { getDatabasePool } from '../../src/db/pool.js';
 
-const TABLES = ['tasks', 'schedules', 'picture_cards', 'settings', 'children', 'activities', 'users'];
+const TABLES = ['tasks', 'schedules', 'picture_cards', 'settings', 'children', 'activities', 'auth_sessions', 'users'];
 
 export function applySchema(): void {
   if (!process.env.DB_NAME?.endsWith('_test')) throw new Error('Schema tests require a *_test database');

@@ -11,7 +11,7 @@ Groups run in dependency order: **1 → 2 → 3 → 4 → 5**. Tasks within a gr
 | Database driver | `mysql2` (promise pool, parameterized queries only) | NFR-SEC-02 |
 | Validation | `zod`, schemas shared via `packages/shared` | FR-AUTH-02, NFR-SEC-03 |
 | Password hashing | `bcrypt` | FR-AUTH-03, NFR-SEC-01 |
-| Sessions | `jsonwebtoken`, secret in env, 8 h expiry | FR-AUTH-04, NFR-SEC-01 |
+| Sessions | `jsonwebtoken` in HttpOnly cookies, MySQL revocation records, one-hour default / seven-day remembered expiry | FR-AUTH-04/06, NFR-SEC-01 |
 | API tests | `vitest` + `supertest` | §9.2, NFR-SEC-06 |
 | Config | `dotenv`, `.env.example` kept current, `.env` git-ignored | NFR-SEC-05 |
 
@@ -31,16 +31,16 @@ Groups run in dependency order: **1 → 2 → 3 → 4 → 5**. Tasks within a gr
 
 - [ ] **2.1 User data access** — parameterized queries: insert user, find by email, find by id; `password_hash` never leaves the data layer. (§7.3, NFR-SEC-02)
 - [ ] **2.2 Register endpoint** — `POST /api/auth/register`: zod validation (required name, valid email, password ≥ 8, role in `caregiver`/`ot`/`sped_teacher`); bcrypt hash; 409 on duplicate email. (FR-AUTH-01/02/03)
-- [ ] **2.3 Login endpoint** — `POST /api/auth/login`: verify credentials, return JWT signed with `JWT_SECRET`, 8 h expiry; generic 401 on bad credentials. (FR-AUTH-04, NFR-SEC-01)
-- [ ] **2.4 Auth middleware** — `requireAuth`: verify Bearer token, 401 on missing/invalid/expired, attach user to request; applied to every non-public route. (FR-AUTH-05/07)
+- [x] **2.3 Login endpoint** — `POST /api/auth/login`: verify credentials, set signed HttpOnly cookie backed by a revocable MySQL session; default one-hour expiry and seven days with Remember me; generic 401 on bad credentials. (FR-AUTH-04, NFR-SEC-01)
+- [x] **2.4 Auth middleware** — `requireAuth`: verify cookie JWT and active session record, 401 on missing/invalid/expired/revoked, attach user to request; applied to every non-public route. (FR-AUTH-05/07)
 - [ ] **2.5 Current-user endpoint** — `GET /api/auth/me`: id, name, email, role only. (FR-AUTH-05)
 - [ ] **2.6 Auth tests** — register/login/me happy path; weak input and duplicate email rejected; protected routes reject missing/expired tokens. (§9.2)
 
-**Group exit criteria:** register → login → me works end to end; all non-public routes require a valid token; logout needs no server state (client clears token, FR-AUTH-06).
+**Group exit criteria:** register → login → me works end to end; all non-public routes require a valid session; logout revokes the server session and clears the cookie (FR-AUTH-06).
 
 ## Group 3 — Child profiles & activity library (CHILD)
 
-> **Status note:** Child, activity, schedule, task and progress routes use parameterized MySQL access and real JWT authentication. Child deletion relies on the schema's schedule/task/custom-card foreign-key cascades, and ownership checks follow child ownership. Vitest uses the mock store only when no database is configured. CI runs the dedicated MySQL integration suite for restart persistence, progress, user isolation and cascades.
+> **Status note:** Child, activity, schedule, task and progress routes use parameterized MySQL access and revocable cookie-session authentication. Child deletion relies on the schema's schedule/task/custom-card foreign-key cascades, and ownership checks follow child ownership. Vitest uses the mock store only when no database is configured. CI runs the dedicated MySQL integration suite for restart persistence, progress, user isolation and cascades.
 
 - [x] **3.1 Child data access** — ownership-scoped parameterized SQL: every read/write filters by the authenticated `user_id`. (FR-CHILD-06, §7.3)
 - [x] **3.2 List & create** — `GET /api/children` (own only); `POST /api/children` with name, age, delay_domain, optional notes, predefined avatar. (FR-CHILD-01/02/05)
@@ -53,7 +53,7 @@ Groups run in dependency order: **1 → 2 → 3 → 4 → 5**. Tasks within a gr
 
 ## Group 4 — Schedules & tasks (SCH + TASK)
 
-> **Status note:** Schedule and task routes use MySQL and JWT authentication. The MySQL integration suite creates records through a running compiled API process, restarts that process, checks persisted completion and progress, and verifies child FK cascades. Schedule creation and task copying use one transaction; task completion timestamps use UTC.
+> **Status note:** Schedule and task routes use MySQL and revocable cookie-session authentication. The MySQL integration suite creates records through a running compiled API process, restarts that process, checks persisted completion and progress, and verifies child FK cascades. Schedule creation and task copying use one transaction; task completion timestamps use UTC.
 
 - [x] **4.1 Schedule read** — `GET /api/schedules?childId=&date=` returning the schedule with tasks ordered by `position`; ownership via the child. (FR-SCH-02, FR-TASK-05)
 - [x] **4.2 Schedule create & copy** — `POST /api/schedules` for child + date (409 on duplicate date); optional `copyFrom` date duplicates that day's tasks. (FR-SCH-02/09)
@@ -67,7 +67,7 @@ Groups run in dependency order: **1 → 2 → 3 → 4 → 5**. Tasks within a gr
 
 ## Group 5 — Cards, progress, settings & hardening
 
-- **Implementation note:** Cards and settings use the Group 1 MySQL layer, and protected routes use the Group 2 JWT middleware. Progress reads the current in-memory Group 4 schedule/task store until that group receives database persistence. API tests inject in-memory repositories.
+- **Implementation note:** Cards and settings use the Group 1 MySQL layer, and protected routes use the Group 2 cookie-session middleware. Progress reads the current in-memory Group 4 schedule/task store until that group receives database persistence. API tests inject in-memory repositories.
 - [x] **5.1 Card listing** — `GET /api/cards?childId=` returning shared defaults plus that child's visible custom cards, grouped by category; `includeHidden=true` is available for staff management. (FR-COMM-01/02)
 - [x] **5.2 Custom card management** — `POST /api/cards` (label, category, predefined icon); `DELETE /api/cards/:id` and `PATCH /api/cards/:id` with `{ "hidden": boolean }` for own custom cards only. (FR-COMM-06/07)
 - [x] **5.3 Progress endpoint** — `GET /api/progress/:childId?range=7d`: today's done/total/percentage, seven UTC calendar days including today, and recent completions with timestamps. Empty days return zero counts and percentage. (FR-PROG-01–03)

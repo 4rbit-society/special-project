@@ -3,18 +3,20 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { InMemoryUserRepository } from '../../src/users/userRepository.js';
+import { InMemoryAuthSessionRepository } from '../../src/auth/sessionRepository.js';
+import { AUTH_COOKIE_CONFIG } from '../../src/config.js';
 
 const valid = { name: 'Ana', email: 'ana@example.com', password: 'password123', role: 'caregiver' };
 let app: ReturnType<typeof createApp>;
 
 beforeEach(() => {
-  app = createApp(new InMemoryUserRepository());
+  app = createApp(new InMemoryUserRepository(), undefined, new InMemoryAuthSessionRepository());
 });
 
-async function loginToken(): Promise<string> {
+async function loginCookie(): Promise<string> {
   await request(app).post('/api/auth/register').send(valid);
   const res = await request(app).post('/api/auth/login').send({ email: valid.email, password: valid.password });
-  return res.body.token;
+  return (res.headers['set-cookie'] as string[])[0]!.split(';', 1)[0]!;
 }
 
 describe('register', () => {
@@ -56,11 +58,20 @@ describe('register', () => {
 });
 
 describe('login', () => {
-  it('returns a JWT that expires in 8 hours', async () => {
-    const token = await loginToken();
+  it('sets a short-lived HttpOnly cookie and does not expose the token to JavaScript', async () => {
+    await request(app).post('/api/auth/register').send(valid);
+    const login = await request(app).post('/api/auth/login').send({ email: valid.email, password: valid.password });
+    const cookie = (login.headers['set-cookie'] as string[])[0]!;
+    const token = cookie.split(';', 1)[0]!.split('=').slice(1).join('=');
     const payload = jwt.decode(token) as { sub: string; iat: number; exp: number };
     expect(payload.sub).toBe('1');
-    expect(payload.exp - payload.iat).toBe(8 * 3600);
+    expect(payload.exp - payload.iat).toBe(3600);
+    expect(cookie).toContain(`${AUTH_COOKIE_CONFIG.name}=`);
+    expect(cookie).toContain(`Path=${AUTH_COOKIE_CONFIG.path}`);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain(`SameSite=${AUTH_COOKIE_CONFIG.sameSite}`);
+    expect(cookie.includes('Secure')).toBe(AUTH_COOKIE_CONFIG.secure);
+    expect(login.body).not.toHaveProperty('token');
   });
 
   it('gives the same generic 401 for wrong password and unknown email', async () => {
@@ -73,10 +84,26 @@ describe('login', () => {
   });
 });
 
+describe('logout', () => {
+  it('clears the configured authentication cookie', async () => {
+    const cookie = await loginCookie();
+    const response = await request(app).post('/api/auth/logout').set('Cookie', cookie);
+    const clearedCookie = (response.headers['set-cookie'] as string[])[0]!;
+
+    expect(response.status).toBe(204);
+    expect(clearedCookie).toContain(`${AUTH_COOKIE_CONFIG.name}=`);
+    expect(clearedCookie).toContain(`Path=${AUTH_COOKIE_CONFIG.path}`);
+    expect(clearedCookie).toContain('HttpOnly');
+    expect(clearedCookie).toContain(`SameSite=${AUTH_COOKIE_CONFIG.sameSite}`);
+    expect(clearedCookie).toContain('Max-Age=0');
+    expect(clearedCookie.includes('Secure')).toBe(AUTH_COOKIE_CONFIG.secure);
+  });
+});
+
 describe('me / protected routes', () => {
   it('returns id, name, email, role for a valid token', async () => {
-    const token = await loginToken();
-    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    const cookie = await loginCookie();
+    const res = await request(app).get('/api/auth/me').set('Cookie', cookie);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ id: 1, name: 'Ana', email: 'ana@example.com', role: 'caregiver' });
   });
@@ -86,21 +113,20 @@ describe('me / protected routes', () => {
   });
 
   it('rejects a malformed token', async () => {
-    const res = await request(app).get('/api/auth/me').set('Authorization', 'Bearer garbage');
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${AUTH_COOKIE_CONFIG.name}=garbage`);
     expect(res.status).toBe(401);
   });
 
   it('rejects an expired token', async () => {
-    await loginToken();
-    const expired = jwt.sign({}, process.env.JWT_SECRET!, { subject: '1', expiresIn: -10 });
-    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${expired}`);
+    const expired = jwt.sign({}, process.env.JWT_SECRET!, { subject: '1', jwtid: 'expired-session', expiresIn: -10 });
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${AUTH_COOKIE_CONFIG.name}=${expired}`);
     expect(res.status).toBe(401);
   });
 
   it('rejects a token signed with another secret', async () => {
-    await loginToken();
+    await loginCookie();
     const forged = jwt.sign({}, 'some-other-secret-value-xx', { subject: '1' });
-    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${forged}`);
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${AUTH_COOKIE_CONFIG.name}=${forged}`);
     expect(res.status).toBe(401);
   });
 });

@@ -26,7 +26,7 @@ describe('1.2 schema script', () => {
       'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()',
     );
     const names = rows.map((r) => String(r.name).toLowerCase()).sort();
-    expect(names).toEqual(['activities', 'auth_sessions', 'children', 'picture_cards', 'schema_migrations', 'schedules', 'settings', 'tasks', 'users']);
+    expect(names).toEqual(['activities', 'auth_sessions', 'children', 'picture_cards', 'schedules', 'schema_migrations', 'settings', 'tasks', 'users']);
   });
 
   it('records migrations and skips them on subsequent schema runs', async () => {
